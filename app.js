@@ -133,7 +133,7 @@ function recItem(h) {
     <div class="rec-item" data-id="${esc(h.id)}" title="查看详情">
       ${coverHtml(h.cover, 'rec-thumb')}
       <div class="rec-info">
-        <b class="rec-title">${esc(h.title || '抖音分享')}${h.parseStatus === 'fallback' ? ' <span style="color:var(--amber,#f0a020);font-weight:600;font-size:11px">⚠️解析失败</span>' : ''}</b>
+        <b class="rec-title">${esc(h.title || '抖音分享')}${h.parseStatus === 'failed' || h.parseStatus === 'fallback' ? ' <span style="color:var(--amber,#f0a020);font-weight:600;font-size:11px">⚠️解析失败</span>' : ''}</b>
         <span class="rec-author">${esc(h.author || (h.chatTitle ? '发送至 ' + h.chatTitle : '抖音分享'))}${pq ? ' · ' + esc(pq) : ''}</span>
         <span class="rec-url">${esc(shortUrl(h.url))}</span>
       </div>
@@ -421,15 +421,10 @@ async function renderDashboard() {
     </div>
 
     <div class="card">
-      <div class="card-title"><span>EverSource 解析（历史数据增强）</span></div>
-      <p class="hint">发送前由 EverSource Worker 的 <code>/douyin</code> 端点解析一次，用解析结果填充「最近发送」列表与详情卡数据（真实标题 / 作者 / 高清封面 / 类型 / 档位 / 体积 / 时长），并支持详情页视频预览。<b>Telegram 发送的内容不变，始终是原始分享链接。</b></p>
+      <div class="card-title"><span>EverSource 解析（历史数据源）</span></div>
+      <p class="hint">发送时由 EverSource Worker 的 <code>/douyin</code> 端点解析一次（始终开启），「最近发送」列表与详情卡的数据（真实标题 / 作者 / 高清封面 / 类型 / 档位 / 体积 / 时长）<b>完全来自解析结果，不做网页抓取</b>；解析失败只记录链接，绝不填入其它视频的数据。Telegram 发送的内容不变，始终是原始分享链接。</p>
       <div class="kv"><span>解析端点（已固定）</span><code>${esc(state.parseEndpoint || 'https://eversource.chchengeng.workers.dev')}</code></div>
-      <label class="switch-row">
-        <input type="checkbox" id="parseEnabled" ${state.parseEnabled ? 'checked' : ''} />
-        <span>发送前解析展示数据（标题 / 封面 / 类型 / 档位等）</span>
-      </label>
       <div class="row">
-        <button id="saveParse" class="btn primary">保存开关状态</button>
         <button id="testParse" class="btn ghost">测试解析</button>
       </div>
       <label for="testParseUrl">测试用分享链接</label>
@@ -474,17 +469,6 @@ async function renderDashboard() {
     const res = await send('SET_MENTION_BOT', { mention: $('mentionBot').value.trim() });
     busy(btn, false);
     const m = $('mentionMsg');
-    if (m) { m.textContent = res.ok ? res.message : res.error; m.className = 'msg ' + (res.ok ? 'success' : 'error'); }
-    if (res.ok) state = res.state;
-  });
-
-  $('saveParse').addEventListener('click', async () => {
-    const btn = $('saveParse');
-    FX.press(btn);
-    busy(btn, true, '保存中…');
-    const res = await send('SET_PARSE', { enabled: $('parseEnabled').checked });
-    busy(btn, false);
-    const m = $('parseMsg');
     if (m) { m.textContent = res.ok ? res.message : res.error; m.className = 'msg ' + (res.ok ? 'success' : 'error'); }
     if (res.ok) state = res.state;
   });

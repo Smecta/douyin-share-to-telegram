@@ -119,18 +119,6 @@ async function handleMessage(msg) {
       });
     }
 
-    // 设置 EverSource 解析通道（仅开关；端点固定，不再由用户填写）
-    case 'SET_PARSE': {
-      const enabled = msg.enabled === true;
-      await saveConfig({ parseEnabled: enabled });
-      return ok({
-        state: publicState(await getConfig()),
-        message: enabled
-          ? '已开启 EverSource 解析：发送前解析展示数据（标题/封面/类型等），Telegram 仍发送原始分享链接'
-          : '已关闭 EverSource 解析，历史仅记录页面抓取数据'
-      });
-    }
-
     // 测试 EverSource 解析：用用户提供的分享链接跑一次完整解析
     case 'TEST_PARSE': {
       const url = extractShareUrl(msg.url);
@@ -166,25 +154,22 @@ async function handleMessage(msg) {
         return { ok: false, code: 'NEED_CHAT', error: '尚未选择目标聊天，请先在设置中选择' };
       }
       const url = extractShareUrl(msg.url);
-      const title = String(msg.title || '').trim() || '抖音分享';
-      const author = String(msg.author || '').trim().slice(0, 60);
-      const desc = String(msg.desc || '').trim().slice(0, 300);
-      const cover = /^https?:\/\//i.test(String(msg.cover || '').trim())
-        ? String(msg.cover).trim().slice(0, 500) : '';
       if (!url) return { ok: false, code: 'BAD_CONTENT', error: '未获取到可分享的内容链接' };
 
       if (isDuplicate(url, chat.id)) {
         return ok({ duplicate: true, message: '该内容刚刚已发送，已自动跳过重复点击' });
       }
 
-      // —— EverSource 解析通道（只取展示数据，不改变发送内容）——
-      // Telegram 始终发送原始分享链接；解析结果仅用于历史列表 / 详情卡展示
-      // （标题、作者、封面、类型、档位、体积、时长）以及详情页视频预览直链。
-      let displayTitle = title;
-      let displayAuthor = author;
-      let displayDesc = desc;
-      let displayCover = cover;
-      let parseStatus = 'off';
+      // —— EverSource 解析（唯一展示数据源，不做任何网页抓取）——
+      // Telegram 始终发送原始分享链接；历史列表 / 详情卡的标题、作者、封面、
+      // 类型、档位、体积、时长全部来自解析结果。
+      // 解析失败时绝不使用页面抓取数据，只记录链接与失败原因，避免展示
+      // 推荐流里其它视频的内容。
+      let displayTitle = '抖音分享';
+      let displayAuthor = '';
+      let displayDesc = '';
+      let displayCover = '';
+      let parseStatus = 'skipped';
       let parseNote = '';
       let mediaType = '';
       let quality = '';
@@ -193,40 +178,35 @@ async function handleMessage(msg) {
       let parseSource = '';
       let parseAwemeId = '';
       let mediaUrl = '';
-      if (cfg.parseEnabled) {
-        if (!isDouyinLink(url)) {
-          parseStatus = 'skipped';
-          parseNote = '非抖音链接，跳过解析';
-        } else {
-          try {
-            const parsed = await parseDouyinViaEverSource(EVERSOURCE_ENDPOINT, url);
-            mediaType = parsed.mediaType;
-            quality = parsed.quality;
-            mediaUrl = parsed.mediaUrl || '';
-            parseStatus = 'parsed';
-            parseNote = `已解析展示数据（${parsed.mediaType} · ${parsed.original ? '原画' : '转码最高档'}）`;
-            if (parsed.title) displayTitle = parsed.title.slice(0, 120);
-            if (parsed.author) displayAuthor = parsed.author.slice(0, 60);
-            if (parsed.desc) displayDesc = parsed.desc.slice(0, 300);
-            if (parsed.cover) displayCover = parsed.cover;
-            parseSize = parsed.size || 0;
-            parseDuration = parsed.duration || 0;
-            parseSource = parsed.originalSource || '';
-            parseAwemeId = parsed.awemeId || '';
-          } catch (err) {
-            parseStatus = 'fallback';
-            parseNote = '解析失败，历史展示数据为页面抓取：' + friendlyError(err);
-          }
+      if (isDouyinLink(url)) {
+        try {
+          const parsed = await parseDouyinViaEverSource(EVERSOURCE_ENDPOINT, url);
+          mediaType = parsed.mediaType;
+          quality = parsed.quality;
+          mediaUrl = parsed.mediaUrl || '';
+          parseSize = parsed.size || 0;
+          parseDuration = parsed.duration || 0;
+          parseSource = parsed.originalSource || '';
+          parseAwemeId = parsed.awemeId || '';
+          parseStatus = 'parsed';
+          parseNote = `已解析展示数据（${parsed.mediaType} · ${parsed.original ? '原画' : '转码最高档'}）`;
+          if (parsed.title) displayTitle = parsed.title.slice(0, 120);
+          if (parsed.author) displayAuthor = parsed.author.slice(0, 60);
+          if (parsed.desc) displayDesc = parsed.desc.slice(0, 300);
+          if (parsed.cover) displayCover = parsed.cover;
+        } catch (err) {
+          parseStatus = 'failed';
+          parseNote = '解析失败，仅记录链接（不做网页抓取）：' + friendlyError(err);
         }
       } else {
-        parseNote = cfg.parseEnabled ? '' : 'EverSource 解析未开启';
+        parseNote = '非抖音链接，跳过解析';
       }
 
       // 仅在群聊（group / supergroup）且配置了对方 Bot 时追加 @提及；私聊保持纯链接
       const isGroup = chat.type === 'group' || chat.type === 'supergroup';
       const mention = isGroup ? (cfg.mentionBot || '') : '';
-      // 发送到 Telegram 的内容始终是原始分享链接 + 页面抓取标题，不受解析影响
-      const built = buildMessage(title, url, mention);
+      // 发送到 Telegram 的内容始终是原始分享链接，不受解析影响
+      const built = buildMessage(displayTitle, url, mention);
       const text = built.text;
       try {
         await sendMessage(cfg.botToken, chat.id, text, built.entities);
@@ -234,13 +214,12 @@ async function handleMessage(msg) {
           title: displayTitle, url, author: displayAuthor, desc: displayDesc, cover: displayCover,
           chatId: chat.id, chatTitle: chat.title, status: 'success',
           sourceUrl: url, parseStatus, parseNote, mediaType, quality,
-          parseSize, parseDuration, parseSource, parseAwemeId, mediaUrl,
-          sentTitle: title
+          parseSize, parseDuration, parseSource, parseAwemeId, mediaUrl
         });
         return ok({
           message: `已发送到「${chat.title}」`
             + (parseStatus === 'parsed' ? '（' + parseNote + '）' : '')
-            + (parseStatus === 'fallback' ? '（⚠️ 解析失败，历史数据可能不准：' + parseNote.replace('解析失败，历史展示数据为页面抓取：', '') + '）' : '')
+            + (parseStatus === 'failed' ? '（⚠️ 解析失败，未记录展示数据）' : '')
         });
       } catch (err) {
         const error = friendlyError(err);
@@ -248,8 +227,7 @@ async function handleMessage(msg) {
           title: displayTitle, url, author: displayAuthor, desc: displayDesc, cover: displayCover,
           chatId: chat.id, chatTitle: chat.title, status: 'failed', error,
           sourceUrl: url, parseStatus, parseNote, mediaType, quality,
-          parseSize, parseDuration, parseSource, parseAwemeId, mediaUrl,
-          sentTitle: title
+          parseSize, parseDuration, parseSource, parseAwemeId, mediaUrl
         });
         return { ok: false, code: 'API_ERROR', error };
       }

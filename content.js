@@ -120,164 +120,7 @@
     return fallbackValid;
   }
 
-  /** 抓取当前视频的真实信息（作者 + 描述 + 话题），替代通用的「抖音-记录美好生活」 */
-  function getTitle() {
-    const GENERIC = /^(抖音|记录美好生活|抖音[\-—·]?记录美好生活|抖音分享)$/;
-    function meaningful(s) {
-      s = String(s || '').trim();
-      return s.length >= 2 && s.length <= 300 && !GENERIC.test(s) && !/^[\d\W]+$/.test(s);
-    }
-    function visible(el) {
-      try {
-        const r = el.getBoundingClientRect();
-        return r.width > 0 && r.height > 0;
-      } catch (_) { return false; }
-    }
-    function lines(el) {
-      return (el.innerText || el.textContent || '')
-        .split('\n').map((s) => s.trim()).filter(Boolean);
-    }
-
-    let author = '';
-    let desc = '';
-    let tags = '';
-
-    // 1) 从「话题标签(#)」元素入手：抖音详情页左侧描述区通常带 #话题
-    //    找到含 # 的最小可见元素，再综合它的父容器拿作者与描述
-    const hashEls = [];
-    for (const el of document.querySelectorAll('div,span,p')) {
-      if (!visible(el) || el.children.length > 4) continue;
-      const txt = (el.innerText || el.textContent || '').trim();
-      if (/#[^\s#]{1,20}/.test(txt) && txt.length <= 400) hashEls.push(el);
-    }
-
-    for (const el of hashEls) {
-      // 作者：@ 开头的行
-      if (!author) {
-        const am = (el.innerText || el.textContent || '').match(/@[^\s·@]{2,30}/);
-        if (am) author = am[0];
-      }
-      // 描述 + 话题：取该元素及父级的文本行
-      for (const src of [el, el.parentElement, el.parentElement && el.parentElement.parentElement]) {
-        if (!src) continue;
-        for (const line of lines(src)) {
-          if (/^@/.test(line)) {
-            if (!author) author = (line.match(/@[^\s·@]{2,30}/) || [''])[0];
-            continue;
-          }
-          if (/^#[\s\S]/.test(line) || /#\S/.test(line)) {
-            if (!tags || line.length > tags.length) tags = line.slice(0, 200);
-            continue;
-          }
-          if (meaningful(line) && line.length > desc.length && !/^(分享|复制链接|下载|收藏|举报)$/.test(line)) {
-            desc = line;
-          }
-        }
-      }
-      if (desc || tags) break;
-    }
-
-    // 2) 专用选择器补充（作者 / 描述）
-    if (!author) {
-      for (const sel of ['[data-e2e="video-user-name"]', '[data-e2e="author-name"]', '[class*="author-name"]']) {
-        for (const el of document.querySelectorAll(sel)) {
-          if (!visible(el)) continue;
-          const m = (el.innerText || el.textContent || '').match(/@?[^\s·@]{2,30}/);
-          if (m) { author = m[0].startsWith('@') ? m[0] : '@' + m[0]; break; }
-        }
-        if (author) break;
-      }
-    }
-    if (!desc) {
-      for (const sel of [
-        '[data-e2e="video-desc"]', '[data-e2e="video-description"]',
-        '[data-e2e="video-info-desc"]', '[data-e2e="desc"]',
-        '[data-e2e="video-title"]', '[class*="video-desc"]', '[class*="videoDesc"]'
-      ]) {
-        for (const el of document.querySelectorAll(sel)) {
-          if (!visible(el)) continue;
-          const line = lines(el)[0] || '';
-          if (meaningful(line) && !/^@/.test(line) && !/^#/.test(line)) { desc = line; break; }
-        }
-        if (desc) break;
-      }
-    }
-
-    // 3) 组装：作者 + 描述 + 话题
-    const parts = [];
-    if (author) parts.push(author);
-    if (desc && !tags) {
-      // 描述里可能自带话题
-      parts.push(desc.slice(0, 200));
-    } else if (desc || tags) {
-      parts.push((desc || '').slice(0, 120));
-      parts.push(tags.slice(0, 120));
-    }
-    const composed = parts.filter(Boolean).join(' ').trim();
-    if (meaningful(composed)) return composed.slice(0, 240);
-
-    // 4) 兜底：og:title / og:description / document.title
-    const ogTitle = document.querySelector('meta[property="og:title"]');
-    const ogDesc = document.querySelector('meta[property="og:description"]');
-    let t = (ogTitle && ogTitle.content || '').replace(/\s*[-_|]\s*抖音.*$/, '').trim();
-    if (!meaningful(t)) t = (ogDesc && ogDesc.content || '').replace(/\s*[-_|]\s*抖音.*$/, '').trim().split('\n')[0];
-    if (!meaningful(t)) t = (document.title || '').replace(/\s*[-_|]\s*抖音.*$/, '').trim();
-    return meaningful(t) ? t.slice(0, 200) : '抖音分享';
-  }
-
-  /**
-   * 抓取封面图（用于「抖音分享记录」列表与详情卡片）。
-   * 优先 og:image / video poster，再退到页面里可见的大图；拿不到时由 UI 用渐变占位。
-   */
-  function getCover() {
-    const candidates = [];
-    for (const sel of ['meta[property="og:image"]', 'meta[name="twitter:image"]',
-                       'meta[property="og:image:secure_url"]', 'meta[itemprop="image"]']) {
-      const el = document.querySelector(sel);
-      if (el && el.content) candidates.push(el.content.trim());
-    }
-    for (const v of document.querySelectorAll('video[poster]')) {
-      if (v.poster) candidates.push(v.poster);
-    }
-    for (const img of document.querySelectorAll('img[src]')) {
-      const r = img.getBoundingClientRect();
-      if (r.width >= 120 && r.height >= 120) candidates.push(img.src);
-    }
-    for (const c of candidates) {
-      if (/^https?:\/\//i.test(c) && !/data:image|base64/i.test(c)) return c.slice(0, 500);
-      if (/^\/\//.test(c)) return ('https:' + c).slice(0, 500);
-    }
-    return '';
-  }
-
-  /** 把 getTitle() 的组合串拆成设计稿需要的：标题 / 作者 / 描述 / 封面 */
-  function getMeta() {
-    const composed = getTitle();
-    let author = (composed.match(/@[^\s·@]{2,30}/) || [''])[0];
-
-    // 专用选择器作者优先（getTitle 未必带 @）
-    if (!author) {
-      for (const sel of ['[data-e2e="video-user-name"]', '[data-e2e="author-name"]', '[class*="author-name"]']) {
-        const el = document.querySelector(sel);
-        if (!el) continue;
-        const raw = (el.innerText || el.textContent || '').trim().split('\n')[0];
-        if (raw && raw.length <= 30) { author = raw.startsWith('@') ? raw : '@' + raw; break; }
-      }
-    }
-
-    let rest = composed.replace(/^@[^\s·@]{2,30}\s*/, '').trim();
-    const desc = rest.slice(0, 160);
-    // 短标题：去掉话题标签后的第一句
-    let title = rest.replace(/#\S+/g, '').replace(/[\s，,。！!？?]+/g, ' ').trim().split(' ')[0] || '';
-    if (title.length < 2 || title.length > 40) {
-      title = (rest.split(/[。！？!?\n]/)[0] || '').replace(/#\S+/g, '').trim().slice(0, 40);
-    }
-    if (title.length < 2) title = '抖音分享';
-
-    return { title, author, desc, cover: getCover() };
-  }
-
-  function showToast(message, kind) {
+function showToast(message, kind) {
     let toast = document.getElementById('dy2tg-toast');
     if (!toast) {
       toast = document.createElement('div');
@@ -301,16 +144,16 @@
     };
   }
 
-  /** 把链接发给 Bot（只用 toast 反馈，不改任何页面元素） */
+  /**
+   * 把链接发给 Bot。只传链接本身：历史展示数据（标题 / 作者 / 封面等）
+   * 全部由后台经 EverSource 解析获得，不再做任何网页抓取——
+   * 页面抓取在抖音网页上会拿到推荐流里其它视频的内容，导致数据张冠李戴。
+   */
   async function sendToBot(url) {
     if (inFlight) return;
     inFlight = true;
     try {
-      const meta = getMeta();
-      const res = await sendToBackground({
-        type: 'SEND', url,
-        title: meta.title, author: meta.author, desc: meta.desc, cover: meta.cover
-      });
+      const res = await sendToBackground({ type: 'SEND', url });
       if (res && res.ok) {
         if (res.duplicate) {
           showToast(res.message || '刚刚已发送过，已跳过', 'info');

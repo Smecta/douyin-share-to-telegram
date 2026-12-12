@@ -307,6 +307,7 @@ function detailCard(h) {
           <p class="detail-desc">${esc(desc)}</p>
           ${parseChips(h) ? `<div class="detail-meta-row" style="margin-top:8px"><span class="detail-meta-chip">🧩 ${parseChips(h)}</span>${h.parseSource ? `<span class="detail-meta-chip">解析来源：${esc(parseSourceLabel(h.parseSource) || h.parseSource)}</span>` : ''}${h.parseAwemeId ? `<span class="detail-meta-chip">作品ID ${esc(h.parseAwemeId)}</span>` : ''}</div>` : ''}
           ${h.parseStatus === 'fallback' ? `<div class="detail-meta-row" style="margin-top:6px"><span class="detail-meta-chip" style="background:var(--fill-amber,rgba(240,160,32,.16));color:var(--amber,#f0a020)">⚠️ ${esc(h.parseNote || '解析失败，以下展示数据为页面抓取，可能不准确')}</span></div>` : ''}
+          ${h.parseStatus === 'failed' ? `<div class="detail-meta-row" style="margin-top:6px"><span class="detail-meta-chip" style="background:var(--fill-amber,rgba(240,160,32,.16));color:var(--amber,#f0a020)">⚠️ ${esc(h.parseNote || '解析失败，仅记录了分享链接，未记录标题 / 封面等展示数据')}</span></div>` : ''}
         </div>
       </div>
 
@@ -359,7 +360,7 @@ function logItem(h) {
       <div class="log-row" data-act="toggle">
         ${h.cover ? `<div class="rec-thumb" style="width:36px;height:36px;flex:0 0 36px;border-radius:9px">${coverImg(h.cover)}</div>` : ''}
         <div class="log-main">
-          <b>${esc(h.title || '抖音分享')}${h.parseStatus === 'fallback' ? ' <span style="color:var(--amber,#f0a020);font-weight:600;font-size:11px">⚠️解析失败·数据为页面抓取</span>' : ''}</b>
+          <b>${esc(h.title || '抖音分享')}${h.parseStatus === 'failed' ? ' <span style="color:var(--amber,#f0a020);font-weight:600;font-size:11px">⚠️解析失败·仅记录链接</span>' : h.parseStatus === 'fallback' ? ' <span style="color:var(--amber,#f0a020);font-weight:600;font-size:11px">⚠️解析失败·数据为页面抓取</span>' : ''}</b>
           <small>${esc(h.chatTitle || '未记录聊天')} · ${esc(relativeTime(h.ts))}${parseChips(h) ? ' · ' + parseChips(h) : ''}${h.error ? ' · ' + esc(h.error) : ''}</small>
         </div>
         <span class="tag ${ok ? 'ok' : 'bad'}">${ok ? '已发送' : '发送失败'}</span>
@@ -458,9 +459,7 @@ function bind() {
           el.disabled = true;
           const label = el.textContent;
           el.textContent = '重试中…';
-          const r = await send('SEND', {
-            url: rec.sourceUrl || rec.url, title: rec.title, author: rec.author, desc: rec.desc, cover: rec.cover
-          });
+          const r = await send('SEND', { url: rec.sourceUrl || rec.url });
           if (r.ok) { await load(); return; }
           el.disabled = false;
           el.textContent = label;
