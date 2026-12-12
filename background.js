@@ -126,8 +126,8 @@ async function handleMessage(msg) {
       return ok({
         state: publicState(await getConfig()),
         message: enabled
-          ? `已开启 EverSource 解析：${EVERSOURCE_ENDPOINT}`
-          : '已关闭 EverSource 解析，恢复发送原始分享链接'
+          ? '已开启 EverSource 解析：发送前解析展示数据（标题/封面/类型等），Telegram 仍发送原始分享链接'
+          : '已关闭 EverSource 解析，历史仅记录页面抓取数据'
       });
     }
 
@@ -142,7 +142,7 @@ async function handleMessage(msg) {
           message: `解析成功：${r.mediaType}${r.title ? '「' + r.title.slice(0, 40) + '」' : ''}`
             + `${r.quality ? ' · ' + (r.original ? '原画' : '转码最高档') : ''}`
             + `${sizeMb ? ' · ' + sizeMb : ''}`
-            + (r.mediaUrl ? '' : '（该类型无单一媒体直链，发送时将保留原始分享链接）')
+            + (r.mediaUrl ? '' : '（该类型无单一视频直链，详情页将无法预览播放）')
         });
       } catch (err) {
         return fail(err);
@@ -177,15 +177,13 @@ async function handleMessage(msg) {
         return ok({ duplicate: true, message: '该内容刚刚已发送，已自动跳过重复点击' });
       }
 
-      // —— EverSource 解析通道 ——
-      // 开启后且链接是抖音分享链接时，先经 EverSource Worker /douyin
-      // 解析出媒体直链（原画优先），再发送解析结果；
-      // 任一环节失败自动回退为原始分享链接，不阻断发送。
-      let sendUrl = url;
-      let sendTitle = title;
-      let sendAuthor = author;
-      let sendDesc = desc;
-      let sendCover = cover;
+      // —— EverSource 解析通道（只取展示数据，不改变发送内容）——
+      // Telegram 始终发送原始分享链接；解析结果仅用于历史列表 / 详情卡展示
+      // （标题、作者、封面、类型、档位、体积、时长）以及详情页视频预览直链。
+      let displayTitle = title;
+      let displayAuthor = author;
+      let displayDesc = desc;
+      let displayCover = cover;
       let parseStatus = 'off';
       let parseNote = '';
       let mediaType = '';
@@ -193,6 +191,7 @@ async function handleMessage(msg) {
       let parseSize = 0;
       let parseDuration = 0;
       let parseSource = '';
+      let mediaUrl = '';
       if (cfg.parseEnabled) {
         if (!isDouyinLink(url)) {
           parseStatus = 'skipped';
@@ -202,25 +201,19 @@ async function handleMessage(msg) {
             const parsed = await parseDouyinViaEverSource(EVERSOURCE_ENDPOINT, url);
             mediaType = parsed.mediaType;
             quality = parsed.quality;
-            if (parsed.mediaUrl) {
-              sendUrl = parsed.mediaUrl;
-              parseStatus = 'parsed';
-              const label = parsed.original ? '原画直链' : '转码最高档直链';
-              parseNote = `EverSource 解析成功（${parsed.mediaType} · ${label}）`;
-            } else {
-              parseStatus = 'fallback';
-              parseNote = `EverSource 解析成功但该类型（${parsed.mediaType}）无单一媒体直链，保留原始分享链接`;
-            }
-            if (parsed.title) sendTitle = parsed.title.slice(0, 120);
-            if (parsed.author) sendAuthor = parsed.author.slice(0, 60);
-            if (parsed.desc) sendDesc = parsed.desc.slice(0, 300);
-            if (parsed.cover) sendCover = parsed.cover;
+            mediaUrl = parsed.mediaUrl || '';
+            parseStatus = 'parsed';
+            parseNote = `已解析展示数据（${parsed.mediaType} · ${parsed.original ? '原画' : '转码最高档'}）`;
+            if (parsed.title) displayTitle = parsed.title.slice(0, 120);
+            if (parsed.author) displayAuthor = parsed.author.slice(0, 60);
+            if (parsed.desc) displayDesc = parsed.desc.slice(0, 300);
+            if (parsed.cover) displayCover = parsed.cover;
             parseSize = parsed.size || 0;
             parseDuration = parsed.duration || 0;
             parseSource = parsed.originalSource || '';
           } catch (err) {
             parseStatus = 'fallback';
-            parseNote = 'EverSource 解析失败，已回退原始分享链接：' + friendlyError(err);
+            parseNote = '解析失败，历史展示数据为页面抓取：' + friendlyError(err);
           }
         }
       } else {
@@ -230,24 +223,25 @@ async function handleMessage(msg) {
       // 仅在群聊（group / supergroup）且配置了对方 Bot 时追加 @提及；私聊保持纯链接
       const isGroup = chat.type === 'group' || chat.type === 'supergroup';
       const mention = isGroup ? (cfg.mentionBot || '') : '';
-      const built = buildMessage(sendTitle, sendUrl, mention);
+      // 发送到 Telegram 的内容始终是原始分享链接 + 页面抓取标题，不受解析影响
+      const built = buildMessage(title, url, mention);
       const text = built.text;
       try {
         await sendMessage(cfg.botToken, chat.id, text, built.entities);
         await addHistory({
-          title: sendTitle, url: sendUrl, author: sendAuthor, desc: sendDesc, cover: sendCover,
+          title: displayTitle, url, author: displayAuthor, desc: displayDesc, cover: displayCover,
           chatId: chat.id, chatTitle: chat.title, status: 'success',
           sourceUrl: url, parseStatus, parseNote, mediaType, quality,
-          parseSize, parseDuration, parseSource
+          parseSize, parseDuration, parseSource, mediaUrl
         });
-        return ok({ message: `已发送到「${chat.title}」${parseNote && parseStatus !== 'off' ? '（' + parseNote + '）' : ''}` });
+        return ok({ message: `已发送到「${chat.title}」${parseStatus === 'parsed' ? '（' + parseNote + '）' : ''}` });
       } catch (err) {
         const error = friendlyError(err);
         await addHistory({
-          title: sendTitle, url: sendUrl, author: sendAuthor, desc: sendDesc, cover: sendCover,
+          title: displayTitle, url, author: displayAuthor, desc: displayDesc, cover: displayCover,
           chatId: chat.id, chatTitle: chat.title, status: 'failed', error,
           sourceUrl: url, parseStatus, parseNote, mediaType, quality,
-          parseSize, parseDuration, parseSource
+          parseSize, parseDuration, parseSource, mediaUrl
         });
         return { ok: false, code: 'API_ERROR', error };
       }

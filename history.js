@@ -113,13 +113,15 @@ function destroyPlayer() {
   }
 }
 
-/** 该记录是否带可播放的媒体直链（解析出的 CDN 直链 / play 直链） */
+/** 该记录是否带可播放的媒体直链（解析出的 CDN 直链，仅用于预览，不发送） */
 function playableUrl(h) {
+  // 新记录：解析直链单独存放在 mediaUrl
+  const m = String(h.mediaUrl || '');
+  if (/^https?:\/\//i.test(m)) return m;
+  // 旧记录兼容：2.2.2 之前直链可能直接存在 url 字段里
   const u = String(h.url || '');
   if (!/^https?:\/\//i.test(u)) return '';
-  if (h.parseStatus === 'parsed') return u;
-  // 旧记录 / 回退记录：只有确实是媒体直链才可播（分享短链 / 长链是网页，不能播）
-  if (/(?:douyinvod|zjcdn|bdydns|pkoplink|bytecdn|amemv)\.[a-z.]+\/|douyin\.com\/aweme\/v1\/play\//i.test(u)) return u;
+  if (h.parseStatus === 'parsed' && /(douyinvod|zjcdn|bdydns|pkoplink|bytecdn|amemv)\.[a-z.]+\//i.test(u)) return u;
   return '';
 }
 
@@ -309,15 +311,15 @@ function detailCard(h) {
 
       <div class="link-pill">
         <span class="lk-ico">🔗</span>
-        <span class="lk-url" title="${esc(h.url)}">${h.parseStatus === 'parsed' ? '解析后直链：' : ''}${esc(h.url || '（无链接）')}</span>
-        <button class="copy-btn" data-act="copy" title="复制链接">⧉</button>
+        <span class="lk-url" title="${esc(h.url)}">分享链接：${esc(h.url || '（无链接）')}</span>
+        <button class="copy-btn" data-act="copy" title="复制分享链接">⧉</button>
       </div>
 
-      ${h.sourceUrl && h.sourceUrl !== h.url ? `
+      ${h.mediaUrl ? `
       <div class="link-pill">
-        <span class="lk-ico">📎</span>
-        <span class="lk-url" title="${esc(h.sourceUrl)}">原始分享链接：${esc(h.sourceUrl)}</span>
-        <button class="copy-btn" data-act="copySource" title="复制原始链接">⧉</button>
+        <span class="lk-ico">🎬</span>
+        <span class="lk-url" title="${esc(h.mediaUrl)}">解析直链（仅预览用，未发送）：${esc(h.mediaUrl)}</span>
+        <button class="copy-btn" data-act="copyMedia" title="复制解析直链">⧉</button>
       </div>` : ''}
 
       ${h.parseNote ? `<p class="hint" style="margin:10px 0 0">${esc(h.parseNote)}</p>` : ''}
@@ -435,11 +437,11 @@ function bind() {
           }
           return;
         }
-        if (act === 'copySource') {
-          if (!rec || !rec.sourceUrl) return;
+        if (act === 'copyMedia') {
+          if (!rec || !rec.mediaUrl) return;
           try {
-            await navigator.clipboard.writeText(rec.sourceUrl);
-            detailMsg(item, '原始分享链接已复制', 'success');
+            await navigator.clipboard.writeText(rec.mediaUrl);
+            detailMsg(item, '解析直链已复制', 'success');
           } catch (_) {
             detailMsg(item, '复制失败，请选中链接后手动复制', 'error');
           }

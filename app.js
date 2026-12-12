@@ -421,12 +421,12 @@ async function renderDashboard() {
     </div>
 
     <div class="card">
-      <div class="card-title"><span>EverSource 解析（原画直链）</span></div>
-      <p class="hint">复用 EverSource 项目的「官方原画直连」方案：发送前先由 EverSource Worker 的 <code>/douyin</code> 端点解析出媒体直链（原画优先，无需密钥）再发到 Telegram；图集 / 实况或解析失败时自动回退为原始分享链接。</p>
+      <div class="card-title"><span>EverSource 解析（历史数据增强）</span></div>
+      <p class="hint">发送前由 EverSource Worker 的 <code>/douyin</code> 端点解析一次，用解析结果填充「最近发送」列表与详情卡数据（真实标题 / 作者 / 高清封面 / 类型 / 档位 / 体积 / 时长），并支持详情页视频预览。<b>Telegram 发送的内容不变，始终是原始分享链接。</b></p>
       <div class="kv"><span>解析端点（已固定）</span><code>${esc(state.parseEndpoint || 'https://eversource.chchengeng.workers.dev')}</code></div>
       <label class="switch-row">
         <input type="checkbox" id="parseEnabled" ${state.parseEnabled ? 'checked' : ''} />
-        <span>发送前先解析出媒体直链</span>
+        <span>发送前解析展示数据（标题 / 封面 / 类型 / 档位等）</span>
       </label>
       <div class="row">
         <button id="saveParse" class="btn primary">保存开关状态</button>

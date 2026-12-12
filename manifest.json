@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "google插件抖音分享telegram",
-  "version": "2.2.2",
+  "version": "2.2.3",
   "description": "接管抖音网页端原生「复制链接」，把纯分享链接发送到你自己的 Telegram Bot 或群聊（可 @ 指定 Bot）；可选开启 EverSource 解析通道，发送前解析出原画媒体直链。Bot Token 仅保存在本机。",
   "permissions": ["storage", "clipboardRead"],
   "host_permissions": ["https://api.telegram.org/*"],
