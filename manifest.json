@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "google插件抖音分享telegram",
+  "version": "2.1.0",
+  "description": "接管抖音网页端原生「复制链接」，把纯分享链接发送到你自己的 Telegram Bot 或群聊（可 @ 指定 Bot）；支持连接引导、目标选择、状态反馈与本地发送历史看板。Bot Token 仅保存在本机。",
+  "permissions": ["storage", "clipboardRead"],
+  "host_permissions": ["https://api.telegram.org/*"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "google插件抖音分享telegram",
+    "default_icon": {
+      "16": "icon16.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    }
+  },
+  "options_page": "options.html",
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.douyin.com/*",
+        "https://www.iesdouyin.com/*"
+      ],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}

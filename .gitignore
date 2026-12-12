@@ -1,0 +1,15 @@
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/
+
+# Local build artifacts (use GitHub Releases for packaged zip)
+*.zip
+*.crx
+*.pem
+
+# Python
+__pycache__/
+*.pyc

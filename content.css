@@ -1,0 +1,35 @@
+/* 反馈提示卡（接管「复制链接」后提示发送状态，风格对齐设计稿的发光状态卡） */
+#dy2tg-toast {
+  position: fixed !important; left: 50% !important; bottom: 76px !important;
+  transform: translateX(-50%) translateY(8px) !important;
+  display: flex !important; align-items: center !important; gap: 10px !important;
+  background: rgba(28, 22, 38, .86) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(170%) !important;
+  backdrop-filter: blur(20px) saturate(170%) !important;
+  color: #fff !important; padding: 12px 20px 12px 14px !important;
+  border: 1px solid rgba(255, 255, 255, .14) !important;
+  border-radius: 16px !important; font-size: 13.5px !important; font-weight: 600 !important;
+  z-index: 2147483001 !important; opacity: 0 !important; pointer-events: none !important;
+  transition: opacity .26s ease, transform .26s ease, box-shadow .26s ease !important;
+  max-width: min(86vw, 440px) !important; text-align: left !important;
+  box-shadow: 0 14px 40px rgba(10, 4, 22, .42), inset 0 1px 0 rgba(255, 255, 255, .12) !important;
+}
+#dy2tg-toast::before {
+  content: "🔗"; flex: 0 0 28px; width: 28px; height: 28px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700;
+  background: linear-gradient(140deg, #a855f7, #fe2c55); color: #fff;
+  box-shadow: 0 3px 12px rgba(254, 44, 85, .45);
+}
+#dy2tg-toast.show { opacity: 1 !important; transform: translateX(-50%) translateY(0) !important; }
+#dy2tg-toast.success {
+  border-color: rgba(30, 214, 160, .5) !important;
+  box-shadow: 0 14px 40px rgba(10, 4, 22, .42), 0 0 26px rgba(30, 214, 160, .28), inset 0 1px 0 rgba(255, 255, 255, .12) !important;
+}
+#dy2tg-toast.success::before { content: "✓"; font-size: 17px; background: linear-gradient(140deg, #2affb9, #06b487); box-shadow: 0 3px 14px rgba(30, 214, 160, .6); }
+#dy2tg-toast.error {
+  border-color: rgba(255, 59, 99, .5) !important;
+  box-shadow: 0 14px 40px rgba(10, 4, 22, .42), 0 0 26px rgba(255, 59, 99, .28), inset 0 1px 0 rgba(255, 255, 255, .12) !important;
+}
+#dy2tg-toast.error::before { content: "✕"; font-size: 15px; background: linear-gradient(140deg, #ff5b7f, #e8204f); box-shadow: 0 3px 14px rgba(255, 59, 99, .6); }
+#dy2tg-toast.warning { border-color: rgba(255, 171, 61, .5) !important; }
+#dy2tg-toast.warning::before { content: "!"; font-size: 16px; background: linear-gradient(140deg, #ffc978, #d98306); }

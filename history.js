@@ -1,0 +1,327 @@
+/**
+ * 发送历史看板：统计 / 搜索 / 状态筛选 / 详情展开 / 复制链接 / 打开原链接 / 重试 / 删除。
+ * 数据全部来自 background 的消息接口，页面本身不接触 Token。
+ * 详情卡样式对齐设计稿：封面 + 作者文案 + 链接胶囊 + 成功/失败发光状态卡。
+ */
+'use strict';
+
+const $ = (id) => document.getElementById(id);
+const app = $('app');
+const DY_LOGO = '<span class="dy-logo"><svg viewBox="0 0 24 24"><use href="#dy-note"></use></svg></span>';
+
+function send(type, payload = {}) {
+  return new Promise((resolve) => {
+    chrome.runtime.sendMessage({ type, ...payload }, (res) => {
+      if (chrome.runtime.lastError) {
+        resolve({ ok: false, error: '扩展内部通信失败：' + chrome.runtime.lastError.message });
+        return;
+      }
+      resolve(res || { ok: false, error: '扩展无响应' });
+    });
+  });
+}
+
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function fmtTime(ts) {
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return '-';
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ` +
+         `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+function clockTime(ts) {
+  const d = new Date(ts);
+  if (isNaN(d.getTime())) return '';
+  const p = (n) => String(n).padStart(2, '0');
+  return p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+function relativeTime(ts) {
+  const diff = Date.now() - Number(ts || 0);
+  if (diff < 60 * 1000) return '刚刚';
+  if (diff < 60 * 60 * 1000) return Math.floor(diff / 60000) + '分钟前';
+  if (diff < 24 * 60 * 60 * 1000) return Math.floor(diff / 3600000) + '小时前';
+  if (diff < 7 * 24 * 60 * 60 * 1000) return Math.floor(diff / 86400000) + '天前';
+  return fmtTime(ts).slice(0, 10);
+}
+
+function coverImg(cover, extraClass = '') {
+  return /^https?:\/\//i.test(cover || '')
+    ? `<img src="${esc(cover)}" alt="" referrerpolicy="no-referrer" class="${extraClass}" data-cover="1">`
+    : '';
+}
+
+function bindCoverFallback(root) {
+  (root || document).querySelectorAll('img[data-cover]').forEach((img) => {
+    img.addEventListener('error', () => { img.style.display = 'none'; });
+  });
+}
+
+let all = [];          // 全量历史（最新在前）
+let stats = { total: 0, success: 0, failed: 0 };
+let keyword = '';
+let statusFilter = 'all';
+let pageSize = 20;
+let visible = 20;
+let expandedId = null;
+
+async function load() {
+  const [h, s] = await Promise.all([send('GET_HISTORY', { all: true }), send('HISTORY_STATS')]);
+  if (!h.ok) {
+    app.innerHTML = `<div class="card"><div class="msg error">加载失败：${esc(h.error)}</div></div>`;
+    return;
+  }
+  all = Array.isArray(h.history) ? h.history : [];
+  stats = s.ok ? s : { total: all.length, success: all.filter((x) => x.status === 'success').length, failed: 0 };
+
+  // 支持从设置页 / popup 点某条跳转过来时自动展开
+  const focus = new URLSearchParams(location.search).get('focus');
+  if (focus && all.some((x) => String(x.id) === focus)) expandedId = focus;
+
+  render();
+}
+
+function filtered() {
+  const kw = keyword.trim().toLowerCase();
+  return all.filter((h) => {
+    if (statusFilter !== 'all' && h.status !== statusFilter) return false;
+    if (!kw) return true;
+    return [h.title, h.url, h.chatTitle, h.author, h.desc, h.error]
+      .some((v) => String(v || '').toLowerCase().includes(kw));
+  });
+}
+
+function render() {
+  const list = filtered();
+  const shown = list.slice(0, visible);
+  const rate = stats.total ? Math.round((stats.success / stats.total) * 100) : 0;
+
+  app.innerHTML = `
+    <div class="card">
+      <div class="brand">
+        ${DY_LOGO}
+        <div><h1>google插件抖音分享telegram</h1><p>本地保存，最多 300 条</p></div>
+        <button id="back" class="btn ghost back-btn">返回设置</button>
+      </div>
+      <div class="stats">
+        <div><b>${stats.total}</b><span>总发送</span></div>
+        <div><b class="ok">${stats.success}</b><span>成功</span></div>
+        <div><b class="bad">${stats.failed}</b><span>失败</span></div>
+        <div><b>${rate}%</b><span>成功率</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="toolbar">
+        <input id="search" type="text" placeholder="搜索标题、作者、链接、聊天或错误…" value="${esc(keyword)}" />
+        <div class="filters">
+          <button class="filter ${statusFilter === 'all' ? 'active' : ''}" data-status="all">全部</button>
+          <button class="filter ${statusFilter === 'success' ? 'active' : ''}" data-status="success">成功</button>
+          <button class="filter ${statusFilter === 'failed' ? 'active' : ''}" data-status="failed">失败</button>
+          <button id="clear" class="link danger clear-btn" ${all.length ? '' : 'disabled'}>清空全部</button>
+        </div>
+      </div>
+
+      ${all.length === 0 ? `
+        <div class="empty-state">
+          <svg class="empty-illu" viewBox="0 0 160 160"><use href="#dy-link-illu"></use></svg>
+          <p class="empty-title">还没有分享记录</p>
+          <p class="empty-sub">当你在抖音点击分享后，记录将出现在这里</p>
+        </div>` : list.length === 0 ? `
+        <div class="empty"><p>没有匹配的记录，换个关键词或切换状态筛选试试。</p></div>` : `
+        <div class="log-list">
+          ${shown.map((h) => logItem(h)).join('')}
+        </div>
+        ${shown.length < list.length ? `
+          <button id="more" class="btn ghost block">加载更多（还有 ${list.length - shown.length} 条）</button>` : ''}
+      `}
+    </div>`;
+
+  bindCoverFallback(app);
+  bind();
+}
+
+/** 详情卡：按设计稿重做 */
+function detailCard(h) {
+  const ok = h.status === 'success';
+  const author = h.author || '抖音用户';
+  const desc = h.desc || h.title || '抖音分享';
+  const cover = coverImg(h.cover);
+  return `
+    <div class="detail-card">
+      <button class="detail-close" data-act="toggle" title="收起">✕</button>
+      <div class="detail-top">
+        <div class="detail-cover">${cover}<span class="detail-play">▶</span></div>
+        <div>
+          <div class="detail-title">${esc(h.title || '抖音分享')}</div>
+          <div class="detail-author"><span class="avatar">${esc(author.replace(/^@/, '').slice(0, 1))}</span>${esc(author)}</div>
+          <p class="detail-desc">${esc(desc)}</p>
+        </div>
+      </div>
+
+      <div class="link-pill">
+        <span class="lk-ico">🔗</span>
+        <span class="lk-url" title="${esc(h.url)}">${esc(h.url || '（无链接）')}</span>
+        <button class="copy-btn" data-act="copy" title="复制链接">⧉</button>
+      </div>
+
+      <div class="cover-label">封面图</div>
+      <div class="cover-thumb">${cover}</div>
+
+      <div class="detail-meta-row">
+        <span class="detail-meta-chip">${esc(fmtTime(h.ts))}</span>
+        <span class="detail-meta-chip">发送至 ${esc(h.chatTitle || '未记录聊天')}</span>
+        ${h.chatId ? `<span class="detail-meta-chip">ID ${esc(h.chatId)}</span>` : ''}
+      </div>
+
+      <div class="status-card ${ok ? 'ok' : 'bad'}">
+        <div class="status-head">
+          <span class="status-icon">${ok ? '✓' : '✕'}</span>
+          <span class="status-title">${ok ? '发送成功' : '发送失败'}</span>
+          ${ok ? '' : '<button class="btn-retry" data-act="retry">🔄 重试</button>'}
+          ${ok ? '' : `<p class="status-sub">${esc(h.error || '未能送达，请检查网络后重试')}</p>`}
+        </div>
+        ${ok ? `
+          <div class="tg-chip">
+            <span class="tg-ico">✈</span>
+            <span class="tg-text">${esc(h.title || '抖音分享')}</span>
+            <span class="tg-time">${esc(clockTime(h.ts))}</span>
+          </div>` : ''}
+      </div>
+    </div>`;
+}
+
+function logItem(h) {
+  const ok = h.status === 'success';
+  const open = String(expandedId) === String(h.id);
+  return `
+    <div class="log-item ${open ? 'open' : ''}" data-id="${esc(h.id)}">
+      <div class="log-row" data-act="toggle">
+        ${h.cover ? `<div class="rec-thumb" style="width:36px;height:36px;flex:0 0 36px;border-radius:9px">${coverImg(h.cover)}</div>` : ''}
+        <div class="log-main">
+          <b>${esc(h.title || '抖音分享')}</b>
+          <small>${esc(h.chatTitle || '未记录聊天')} · ${esc(relativeTime(h.ts))}${h.error ? ' · ' + esc(h.error) : ''}</small>
+        </div>
+        <span class="tag ${ok ? 'ok' : 'bad'}">${ok ? '已发送' : '发送失败'}</span>
+        <span class="chevron">${open ? '▾' : '▸'}</span>
+      </div>
+      ${open ? `
+        <div class="log-detail">
+          ${detailCard(h)}
+          <div class="detail-actions">
+            <button class="btn ghost" data-act="copy"><span>⧉</span> 复制链接</button>
+            <button class="btn ghost" data-act="open" ${h.url ? '' : 'disabled'}><span>↗</span> 打开链接</button>
+            <button class="btn ghost danger-text" data-act="delete"><span>✕</span> 删除记录</button>
+          </div>
+          <div class="msg" data-role="detailmsg"></div>
+        </div>` : ''}
+    </div>`;
+}
+
+function bind() {
+  $('back').addEventListener('click', () => {
+    chrome.runtime.openOptionsPage();
+    window.close();
+  });
+
+  $('search').addEventListener('input', (e) => {
+    keyword = e.target.value;
+    visible = pageSize;
+    const pos = e.target.selectionStart;
+    render();
+    const el = $('search');
+    if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+  });
+
+  document.querySelectorAll('.filter').forEach((b) => {
+    b.addEventListener('click', () => {
+      statusFilter = b.dataset.status;
+      visible = pageSize;
+      render();
+    });
+  });
+
+  const more = $('more');
+  if (more) more.addEventListener('click', () => { visible += pageSize; render(); });
+
+  const clear = $('clear');
+  if (clear) clear.addEventListener('click', async () => {
+    if (!confirm('确定清空全部发送历史？此操作不可恢复。')) return;
+    const res = await send('CLEAR_HISTORY');
+    if (res.ok) { all = []; expandedId = null; visible = pageSize; await load(); }
+  });
+
+  app.querySelectorAll('.log-item').forEach((item) => {
+    const id = item.dataset.id;
+    item.querySelectorAll('[data-act]').forEach((el) => {
+      el.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const act = el.dataset.act;
+        const rec = all.find((x) => String(x.id) === String(id));
+
+        if (act === 'toggle') {
+          expandedId = String(expandedId) === String(id) ? null : id;
+          render();
+          return;
+        }
+        if (act === 'copy') {
+          if (!rec || !rec.url) return;
+          try {
+            await navigator.clipboard.writeText(rec.url);
+            detailMsg(item, '链接已复制', 'success');
+          } catch (_) {
+            detailMsg(item, '复制失败，请选中链接后手动复制', 'error');
+          }
+          return;
+        }
+        if (act === 'open') {
+          if (rec && rec.url) chrome.tabs.create({ url: rec.url });
+          return;
+        }
+        if (act === 'retry') {
+          if (!rec || !rec.url) return;
+          el.disabled = true;
+          const label = el.textContent;
+          el.textContent = '重试中…';
+          const r = await send('SEND', {
+            url: rec.url, title: rec.title, author: rec.author, desc: rec.desc, cover: rec.cover
+          });
+          if (r.ok) { await load(); return; }
+          el.disabled = false;
+          el.textContent = label;
+          detailMsg(item, r.error || '重试失败', 'error');
+          return;
+        }
+        if (act === 'delete') {
+          if (!confirm('确定删除这条记录？')) return;
+          el.disabled = true;
+          const res = await send('DELETE_HISTORY_ITEM', { id });
+          if (res.ok) {
+            all = all.filter((x) => String(x.id) !== String(id));
+            if (String(expandedId) === String(id)) expandedId = null;
+            stats.total = Math.max(0, stats.total - (res.removed || 0));
+            render();
+          } else {
+            el.disabled = false;
+            detailMsg(item, res.error || '删除失败', 'error');
+          }
+        }
+      });
+    });
+  });
+}
+
+function detailMsg(item, text, kind) {
+  const el = item.querySelector('[data-role="detailmsg"]');
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'msg ' + (kind || 'info');
+}
+
+load();
