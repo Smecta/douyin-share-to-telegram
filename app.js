@@ -133,7 +133,7 @@ function recItem(h) {
     <div class="rec-item" data-id="${esc(h.id)}" title="查看详情">
       ${coverHtml(h.cover, 'rec-thumb')}
       <div class="rec-info">
-        <b class="rec-title">${esc(h.title || '抖音分享')}</b>
+        <b class="rec-title">${esc(h.title || '抖音分享')}${h.parseStatus === 'fallback' ? ' <span style="color:var(--amber,#f0a020);font-weight:600;font-size:11px">⚠️解析失败</span>' : ''}</b>
         <span class="rec-author">${esc(h.author || (h.chatTitle ? '发送至 ' + h.chatTitle : '抖音分享'))}${pq ? ' · ' + esc(pq) : ''}</span>
         <span class="rec-url">${esc(shortUrl(h.url))}</span>
       </div>

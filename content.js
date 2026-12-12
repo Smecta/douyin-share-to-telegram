@@ -104,7 +104,9 @@
 
     let fallbackValid = '';
     const start = Date.now();
-    while (Date.now() - start < 1500) {
+    // 2.5s 窗口：抖音写入剪贴板偶尔略慢，宁可多等，
+    // 也不把点击前的旧剪贴板内容（上次复制的东西）误当本次分享链接
+    while (Date.now() - start < 2500) {
       try {
         const text = (await navigator.clipboard.readText()).trim();
         if (isValidShareUrl(text)) {

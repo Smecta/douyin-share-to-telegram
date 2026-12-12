@@ -191,6 +191,7 @@ async function handleMessage(msg) {
       let parseSize = 0;
       let parseDuration = 0;
       let parseSource = '';
+      let parseAwemeId = '';
       let mediaUrl = '';
       if (cfg.parseEnabled) {
         if (!isDouyinLink(url)) {
@@ -211,6 +212,7 @@ async function handleMessage(msg) {
             parseSize = parsed.size || 0;
             parseDuration = parsed.duration || 0;
             parseSource = parsed.originalSource || '';
+            parseAwemeId = parsed.awemeId || '';
           } catch (err) {
             parseStatus = 'fallback';
             parseNote = '解析失败，历史展示数据为页面抓取：' + friendlyError(err);
@@ -232,16 +234,22 @@ async function handleMessage(msg) {
           title: displayTitle, url, author: displayAuthor, desc: displayDesc, cover: displayCover,
           chatId: chat.id, chatTitle: chat.title, status: 'success',
           sourceUrl: url, parseStatus, parseNote, mediaType, quality,
-          parseSize, parseDuration, parseSource, mediaUrl
+          parseSize, parseDuration, parseSource, parseAwemeId, mediaUrl,
+          sentTitle: title
         });
-        return ok({ message: `已发送到「${chat.title}」${parseStatus === 'parsed' ? '（' + parseNote + '）' : ''}` });
+        return ok({
+          message: `已发送到「${chat.title}」`
+            + (parseStatus === 'parsed' ? '（' + parseNote + '）' : '')
+            + (parseStatus === 'fallback' ? '（⚠️ 解析失败，历史数据可能不准：' + parseNote.replace('解析失败，历史展示数据为页面抓取：', '') + '）' : '')
+        });
       } catch (err) {
         const error = friendlyError(err);
         await addHistory({
           title: displayTitle, url, author: displayAuthor, desc: displayDesc, cover: displayCover,
           chatId: chat.id, chatTitle: chat.title, status: 'failed', error,
           sourceUrl: url, parseStatus, parseNote, mediaType, quality,
-          parseSize, parseDuration, parseSource, mediaUrl
+          parseSize, parseDuration, parseSource, parseAwemeId, mediaUrl,
+          sentTitle: title
         });
         return { ok: false, code: 'API_ERROR', error };
       }
