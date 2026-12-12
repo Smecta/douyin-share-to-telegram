@@ -565,3 +565,27 @@ body[data-view="compact"] .mini, body[data-view="compact"] .mini-recent { margin
 .parse-chip.parsed { background: var(--fill-green); color: var(--green-ink); }
 .parse-chip.fallback { background: var(--fill-red); color: var(--red-ink); }
 .parse-chip.off { background: var(--fill); color: var(--ink-2); }
+
+/* 详情页视频预览（xgplayer v3） */
+.detail-play { cursor: pointer; transition: transform .15s, background .15s; }
+.detail-play:hover { transform: translate(-50%,-50%) scale(1.12); background: rgba(255,255,255,.5); }
+.detail-play.disabled { opacity: .45; cursor: not-allowed; }
+.detail-play.disabled:hover { transform: translate(-50%,-50%); background: rgba(255,255,255,.32); }
+.detail-player {
+  position: relative; width: 168px; height: 296px; border-radius: var(--r-md);
+  overflow: hidden; background: #000; display: flex; flex-direction: column;
+  border: 1px solid var(--glass-border);
+}
+.detail-player-bar {
+  flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
+  padding: 5px 8px; font-size: 11px; color: rgba(255,255,255,.85);
+  background: rgba(12,8,20,.85);
+}
+.detail-player-bar .dp-title { font-weight: 600; letter-spacing: .2px; }
+.detail-player-bar .dp-close {
+  border: none; background: rgba(255,255,255,.14); color: #fff; font-size: 11px;
+  padding: 3px 8px; border-radius: 999px; cursor: pointer;
+}
+.detail-player-bar .dp-close:hover { background: rgba(255,255,255,.28); }
+.detail-player-box { flex: 1 1 auto; min-height: 0; position: relative; }
+.detail-player-box video { object-fit: contain; }

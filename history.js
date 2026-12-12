@@ -99,6 +99,95 @@ function parseChips(h) {
   return chips.join(' · ');
 }
 
+/* ---------------- 视频预览（xgplayer v3 西瓜播放器） ---------------- */
+// 播放器库 lib/xgplayer.min.js 本地打包（MV3 禁止远程脚本），
+// 与 EverSource 详情页同一实现：new Player({ el, url, ... })。
+
+const EVERSOURCE_ENDPOINT = 'https://eversource.chchengeng.workers.dev';
+let activePlayer = null; // 当前 xgplayer 实例（全局唯一，展开新详情前销毁）
+
+function destroyPlayer() {
+  if (activePlayer) {
+    try { activePlayer.destroy(); } catch { /* 卸载竞态忽略 */ }
+    activePlayer = null;
+  }
+}
+
+/** 该记录是否带可播放的媒体直链（解析出的 CDN 直链 / play 直链） */
+function playableUrl(h) {
+  const u = String(h.url || '');
+  if (!/^https?:\/\//i.test(u)) return '';
+  if (h.parseStatus === 'parsed') return u;
+  // 旧记录 / 回退记录：只有确实是媒体直链才可播（分享短链 / 长链是网页，不能播）
+  if (/(?:douyinvod|zjcdn|bdydns|pkoplink|bytecdn|amemv)\.[a-z.]+\/|douyin\.com\/aweme\/v1\/play\//i.test(u)) return u;
+  return '';
+}
+
+/** 在详情卡封面位置展开播放器；直链失败自动换 EverSource /media 边缘代理重试 */
+function openPlayer(itemEl, rec) {
+  const card = itemEl.querySelector('.detail-card');
+  const coverBox = card && card.querySelector('.detail-cover');
+  if (!window.Player) { detailMsg(itemEl, '播放器未加载，请重新加载扩展后重试', 'error'); return; }
+  if (!coverBox) return;
+
+  const url = playableUrl(rec);
+  if (!url) {
+    detailMsg(itemEl, '该记录没有可播放的视频直链（重新分享一次，解析出直链后即可预览）', 'error');
+    return;
+  }
+
+  destroyPlayer();
+  const host = document.createElement('div');
+  host.className = 'detail-player';
+  const bar = document.createElement('div');
+  bar.className = 'detail-player-bar';
+  bar.innerHTML = `<span class="dp-title">▶ 视频预览（西瓜播放器）</span><button type="button" class="dp-close">✕ 关闭</button>`;
+  host.append(bar);
+  const box = document.createElement('div');
+  box.className = 'detail-player-box';
+  host.append(box);
+  coverBox.replaceWith(host);
+
+  bar.querySelector('.dp-close').addEventListener('click', (e) => {
+    e.stopPropagation();
+    destroyPlayer();
+    render(); // 重建详情卡，恢复封面视图
+  });
+
+  const build = (srcUrl, isRetry) => {
+    destroyPlayer();
+    try {
+      const player = new window.Player({
+        el: box,
+        url: srcUrl,
+        poster: { useVideoPoster: true, poster: rec.cover || '' },
+        width: '100%',
+        height: '100%',
+        lang: 'zh-cn',
+        autoplay: true,
+        playsinline: true,
+        videoFillMode: 'contain',
+        volume: 0.6,
+        // 直链带第三方 Referer 会被抖音 CDN 403，显式禁用
+        videoAttributes: { preload: 'metadata', referrerpolicy: 'no-referrer' },
+        keyShortcut: false,
+      });
+      activePlayer = player;
+      player.on('error', () => {
+        if (isRetry) {
+          detailMsg(itemEl, '视频加载失败：CDN 直链可能已过期（直链有时效），重新分享一次即可重新解析', 'error');
+          return;
+        }
+        // 直链被防盗链拦截时，换 EverSource 的 /media 边缘代理重试一次
+        build(EVERSOURCE_ENDPOINT + '/media?url=' + encodeURIComponent(srcUrl), true);
+      });
+    } catch (err) {
+      detailMsg(itemEl, '播放器初始化失败：' + (err && err.message ? err.message : err), 'error');
+    }
+  };
+  build(url, false);
+}
+
 function coverImg(cover, extraClass = '') {
   return /^https?:\/\//i.test(cover || '')
     ? `<img src="${esc(cover)}" alt="" referrerpolicy="no-referrer" class="${extraClass}" data-cover="1">`
@@ -146,6 +235,7 @@ function filtered() {
 }
 
 function render() {
+  destroyPlayer(); // 重建 DOM 前先销毁播放器实例，避免残留音视频流
   const list = filtered();
   const shown = list.slice(0, visible);
   const rate = stats.total ? Math.round((stats.success / stats.total) * 100) : 0;
@@ -205,7 +295,10 @@ function detailCard(h) {
     <div class="detail-card">
       <button class="detail-close" data-act="toggle" title="收起">✕</button>
       <div class="detail-top">
-        <div class="detail-cover">${cover}<span class="detail-play">▶</span></div>
+        <div class="detail-cover">
+          ${cover}
+          <span class="detail-play ${playableUrl(h) ? '' : 'disabled'}" data-act="play" title="${playableUrl(h) ? '播放视频' : '无视频直链，重新分享一次即可播放'}">▶</span>
+        </div>
         <div>
           <div class="detail-title">${esc(h.title || '抖音分享')}</div>
           <div class="detail-author"><span class="avatar">${esc(author.replace(/^@/, '').slice(0, 1))}</span>${esc(author)}</div>
@@ -326,6 +419,10 @@ function bind() {
         if (act === 'toggle') {
           expandedId = String(expandedId) === String(id) ? null : id;
           render();
+          return;
+        }
+        if (act === 'play') {
+          openPlayer(item, rec);
           return;
         }
         if (act === 'copy') {
