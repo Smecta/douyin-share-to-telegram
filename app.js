@@ -126,12 +126,15 @@ function bindCoverFallback(root) {
 
 function recItem(h) {
   const ok = h.status === 'success';
+  // 解析数据标记：类型 · 档位（原画 / 转码最高档）
+  const pq = [h.mediaType, h.quality === 'original' ? '原画' : h.quality === 'high' ? '转码最高档' : '']
+    .filter(Boolean).join('·');
   return `
     <div class="rec-item" data-id="${esc(h.id)}" title="查看详情">
       ${coverHtml(h.cover, 'rec-thumb')}
       <div class="rec-info">
         <b class="rec-title">${esc(h.title || '抖音分享')}</b>
-        <span class="rec-author">${esc(h.author || (h.chatTitle ? '发送至 ' + h.chatTitle : '抖音分享'))}</span>
+        <span class="rec-author">${esc(h.author || (h.chatTitle ? '发送至 ' + h.chatTitle : '抖音分享'))}${pq ? ' · ' + esc(pq) : ''}</span>
         <span class="rec-url">${esc(shortUrl(h.url))}</span>
       </div>
       <div class="rec-side">
@@ -418,6 +421,23 @@ async function renderDashboard() {
     </div>
 
     <div class="card">
+      <div class="card-title"><span>EverSource 解析（原画直链）</span></div>
+      <p class="hint">复用 EverSource 项目的「官方原画直连」方案：发送前先由 EverSource Worker 的 <code>/douyin</code> 端点解析出媒体直链（原画优先，无需密钥）再发到 Telegram；图集 / 实况或解析失败时自动回退为原始分享链接。</p>
+      <div class="kv"><span>解析端点（已固定）</span><code>${esc(state.parseEndpoint || 'https://eversource.chchengeng.workers.dev')}</code></div>
+      <label class="switch-row">
+        <input type="checkbox" id="parseEnabled" ${state.parseEnabled ? 'checked' : ''} />
+        <span>发送前先解析出媒体直链</span>
+      </label>
+      <div class="row">
+        <button id="saveParse" class="btn primary">保存开关状态</button>
+        <button id="testParse" class="btn ghost">测试解析</button>
+      </div>
+      <label for="testParseUrl">测试用分享链接</label>
+      <input id="testParseUrl" type="text" autocomplete="off" placeholder="粘贴完整的抖音分享文案或纯链接" />
+      <div id="parseMsg" class="msg"></div>
+    </div>
+
+    <div class="card">
       <div class="card-title">
         <span>最近发送</span>
         <span class="title-actions">
@@ -456,6 +476,28 @@ async function renderDashboard() {
     const m = $('mentionMsg');
     if (m) { m.textContent = res.ok ? res.message : res.error; m.className = 'msg ' + (res.ok ? 'success' : 'error'); }
     if (res.ok) state = res.state;
+  });
+
+  $('saveParse').addEventListener('click', async () => {
+    const btn = $('saveParse');
+    FX.press(btn);
+    busy(btn, true, '保存中…');
+    const res = await send('SET_PARSE', { enabled: $('parseEnabled').checked });
+    busy(btn, false);
+    const m = $('parseMsg');
+    if (m) { m.textContent = res.ok ? res.message : res.error; m.className = 'msg ' + (res.ok ? 'success' : 'error'); }
+    if (res.ok) state = res.state;
+  });
+
+  $('testParse').addEventListener('click', async () => {
+    const btn = $('testParse');
+    FX.press(btn);
+    busy(btn, true, '解析中…');
+    const res = await send('TEST_PARSE', { url: $('testParseUrl').value.trim() });
+    busy(btn, false);
+    const m = $('parseMsg');
+    if (m) { m.textContent = res.ok ? res.message : res.error; m.className = 'msg ' + (res.ok ? 'success' : 'error'); }
+    if (!res.ok) FX.shake(btn);
   });
 
   $('reselect').addEventListener('click', async () => {

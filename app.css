@@ -556,3 +556,12 @@ body[data-view="compact"] .mini, body[data-view="compact"] .mini-recent { margin
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
 }
+
+/* EverSource 解析通道 */
+.switch-row { display: flex; align-items: center; gap: 10px; margin: 4px 0 12px; cursor: pointer; }
+.switch-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: #FE2C55; cursor: pointer; flex: 0 0 auto; }
+.switch-row span { font-size: var(--text-callout, 13px); font-weight: 600; color: var(--ink); }
+.parse-chip { display: inline-block; font-size: var(--text-caption, 11px); font-weight: 700; padding: 3px 10px; border-radius: var(--r-pill, 999px); margin-left: 6px; }
+.parse-chip.parsed { background: var(--fill-green); color: var(--green-ink); }
+.parse-chip.fallback { background: var(--fill-red); color: var(--red-ink); }
+.parse-chip.off { background: var(--fill); color: var(--ink-2); }

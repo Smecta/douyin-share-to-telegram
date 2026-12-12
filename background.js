@@ -7,6 +7,7 @@ import {
   getSelectedChat, getHistory, addHistory, clearHistory, deleteHistory, getHistoryCount
 } from './lib/store.js';
 import { getMe, listChats, sendMessage, buildMessage, friendlyError } from './lib/telegram.js';
+import { isDouyinLink, normalizeEndpoint, parseDouyinViaEverSource, extractShareUrl, EVERSOURCE_ENDPOINT } from './lib/everparse.js';
 
 // —— 重复点击防护：同一内容 + 同一聊天，短时间内只发一次 ——
 const DEDUPE_MS = 8000;
@@ -118,6 +119,36 @@ async function handleMessage(msg) {
       });
     }
 
+    // 设置 EverSource 解析通道（仅开关；端点固定，不再由用户填写）
+    case 'SET_PARSE': {
+      const enabled = msg.enabled === true;
+      await saveConfig({ parseEnabled: enabled });
+      return ok({
+        state: publicState(await getConfig()),
+        message: enabled
+          ? `已开启 EverSource 解析：${EVERSOURCE_ENDPOINT}`
+          : '已关闭 EverSource 解析，恢复发送原始分享链接'
+      });
+    }
+
+    // 测试 EverSource 解析：用用户提供的分享链接跑一次完整解析
+    case 'TEST_PARSE': {
+      const url = extractShareUrl(msg.url);
+      if (!url) return fail(new Error('没有在输入内容里找到链接，请粘贴完整的抖音分享文案或纯链接'));
+      try {
+        const r = await parseDouyinViaEverSource(EVERSOURCE_ENDPOINT, url);
+        const sizeMb = r.size > 0 ? (r.size / 1024 / 1024).toFixed(1) + ' MB' : '';
+        return ok({
+          message: `解析成功：${r.mediaType}${r.title ? '「' + r.title.slice(0, 40) + '」' : ''}`
+            + `${r.quality ? ' · ' + (r.original ? '原画' : '转码最高档') : ''}`
+            + `${sizeMb ? ' · ' + sizeMb : ''}`
+            + (r.mediaUrl ? '' : '（该类型无单一媒体直链，发送时将保留原始分享链接）')
+        });
+      } catch (err) {
+        return fail(err);
+      }
+    }
+
     case 'DISCONNECT': {
       await resetConfig();
       recentSends.clear();
@@ -134,7 +165,7 @@ async function handleMessage(msg) {
       if (!chat) {
         return { ok: false, code: 'NEED_CHAT', error: '尚未选择目标聊天，请先在设置中选择' };
       }
-      const url = String(msg.url || '').trim();
+      const url = extractShareUrl(msg.url);
       const title = String(msg.title || '').trim() || '抖音分享';
       const author = String(msg.author || '').trim().slice(0, 60);
       const desc = String(msg.desc || '').trim().slice(0, 300);
@@ -146,21 +177,77 @@ async function handleMessage(msg) {
         return ok({ duplicate: true, message: '该内容刚刚已发送，已自动跳过重复点击' });
       }
 
+      // —— EverSource 解析通道 ——
+      // 开启后且链接是抖音分享链接时，先经 EverSource Worker /douyin
+      // 解析出媒体直链（原画优先），再发送解析结果；
+      // 任一环节失败自动回退为原始分享链接，不阻断发送。
+      let sendUrl = url;
+      let sendTitle = title;
+      let sendAuthor = author;
+      let sendDesc = desc;
+      let sendCover = cover;
+      let parseStatus = 'off';
+      let parseNote = '';
+      let mediaType = '';
+      let quality = '';
+      let parseSize = 0;
+      let parseDuration = 0;
+      let parseSource = '';
+      if (cfg.parseEnabled) {
+        if (!isDouyinLink(url)) {
+          parseStatus = 'skipped';
+          parseNote = '非抖音链接，跳过解析';
+        } else {
+          try {
+            const parsed = await parseDouyinViaEverSource(EVERSOURCE_ENDPOINT, url);
+            mediaType = parsed.mediaType;
+            quality = parsed.quality;
+            if (parsed.mediaUrl) {
+              sendUrl = parsed.mediaUrl;
+              parseStatus = 'parsed';
+              const label = parsed.original ? '原画直链' : '转码最高档直链';
+              parseNote = `EverSource 解析成功（${parsed.mediaType} · ${label}）`;
+            } else {
+              parseStatus = 'fallback';
+              parseNote = `EverSource 解析成功但该类型（${parsed.mediaType}）无单一媒体直链，保留原始分享链接`;
+            }
+            if (parsed.title) sendTitle = parsed.title.slice(0, 120);
+            if (parsed.author) sendAuthor = parsed.author.slice(0, 60);
+            if (parsed.desc) sendDesc = parsed.desc.slice(0, 300);
+            if (parsed.cover) sendCover = parsed.cover;
+            parseSize = parsed.size || 0;
+            parseDuration = parsed.duration || 0;
+            parseSource = parsed.originalSource || '';
+          } catch (err) {
+            parseStatus = 'fallback';
+            parseNote = 'EverSource 解析失败，已回退原始分享链接：' + friendlyError(err);
+          }
+        }
+      } else {
+        parseNote = cfg.parseEnabled ? '' : 'EverSource 解析未开启';
+      }
+
       // 仅在群聊（group / supergroup）且配置了对方 Bot 时追加 @提及；私聊保持纯链接
       const isGroup = chat.type === 'group' || chat.type === 'supergroup';
       const mention = isGroup ? (cfg.mentionBot || '') : '';
-      const built = buildMessage(title, url, mention);
+      const built = buildMessage(sendTitle, sendUrl, mention);
       const text = built.text;
       try {
         await sendMessage(cfg.botToken, chat.id, text, built.entities);
         await addHistory({
-          title, url, author, desc, cover, chatId: chat.id, chatTitle: chat.title, status: 'success'
+          title: sendTitle, url: sendUrl, author: sendAuthor, desc: sendDesc, cover: sendCover,
+          chatId: chat.id, chatTitle: chat.title, status: 'success',
+          sourceUrl: url, parseStatus, parseNote, mediaType, quality,
+          parseSize, parseDuration, parseSource
         });
-        return ok({ message: `已发送到「${chat.title}」` });
+        return ok({ message: `已发送到「${chat.title}」${parseNote && parseStatus !== 'off' ? '（' + parseNote + '）' : ''}` });
       } catch (err) {
         const error = friendlyError(err);
         await addHistory({
-          title, url, author, desc, cover, chatId: chat.id, chatTitle: chat.title, status: 'failed', error
+          title: sendTitle, url: sendUrl, author: sendAuthor, desc: sendDesc, cover: sendCover,
+          chatId: chat.id, chatTitle: chat.title, status: 'failed', error,
+          sourceUrl: url, parseStatus, parseNote, mediaType, quality,
+          parseSize, parseDuration, parseSource
         });
         return { ok: false, code: 'API_ERROR', error };
       }

@@ -51,6 +51,54 @@ function relativeTime(ts) {
   return fmtTime(ts).slice(0, 10);
 }
 
+/* ---------------- EverSource 解析数据展示 ---------------- */
+
+function fmtSize(bytes) {
+  const n = Number(bytes) || 0;
+  if (n <= 0) return '';
+  if (n >= 1024 * 1024 * 1024) return (n / 1024 / 1024 / 1024).toFixed(2) + ' GB';
+  if (n >= 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB';
+  return Math.max(1, Math.round(n / 1024)) + ' KB';
+}
+
+function fmtDuration(ms) {
+  const n = Number(ms) || 0;
+  if (n <= 0) return '';
+  const sec = Math.round(n / 1000);
+  if (sec >= 60) return Math.floor(sec / 60) + '分' + (sec % 60) + '秒';
+  return sec + '秒';
+}
+
+function qualityLabel(h) {
+  if (h.quality === 'original') return '原画';
+  if (h.quality === 'high') return '转码最高档';
+  return '';
+}
+
+function parseSourceLabel(src) {
+  const map = {
+    'play302:original': 'play302 真原画',
+    'fallback_api:original': 'fallback_api 原画档',
+    'jingxuan:transcoded': '精选页转码档',
+    'bit_rate': 'detail 最高码率档',
+    'play_addr': '默认播放地址'
+  };
+  return map[src] || '';
+}
+
+/** 解析数据标签（类型 · 档位 · 体积 · 时长），无解析数据时返回空串 */
+function parseChips(h) {
+  const chips = [];
+  if (h.mediaType) chips.push(esc(h.mediaType));
+  const q = qualityLabel(h);
+  if (q) chips.push(q);
+  const size = fmtSize(h.parseSize);
+  if (size) chips.push(size);
+  const dur = fmtDuration(h.parseDuration);
+  if (dur) chips.push(dur);
+  return chips.join(' · ');
+}
+
 function coverImg(cover, extraClass = '') {
   return /^https?:\/\//i.test(cover || '')
     ? `<img src="${esc(cover)}" alt="" referrerpolicy="no-referrer" class="${extraClass}" data-cover="1">`
@@ -162,14 +210,24 @@ function detailCard(h) {
           <div class="detail-title">${esc(h.title || '抖音分享')}</div>
           <div class="detail-author"><span class="avatar">${esc(author.replace(/^@/, '').slice(0, 1))}</span>${esc(author)}</div>
           <p class="detail-desc">${esc(desc)}</p>
+          ${parseChips(h) ? `<div class="detail-meta-row" style="margin-top:8px"><span class="detail-meta-chip">🧩 ${parseChips(h)}</span>${h.parseSource ? `<span class="detail-meta-chip">解析来源：${esc(parseSourceLabel(h.parseSource) || h.parseSource)}</span>` : ''}</div>` : ''}
         </div>
       </div>
 
       <div class="link-pill">
         <span class="lk-ico">🔗</span>
-        <span class="lk-url" title="${esc(h.url)}">${esc(h.url || '（无链接）')}</span>
+        <span class="lk-url" title="${esc(h.url)}">${h.parseStatus === 'parsed' ? '解析后直链：' : ''}${esc(h.url || '（无链接）')}</span>
         <button class="copy-btn" data-act="copy" title="复制链接">⧉</button>
       </div>
+
+      ${h.sourceUrl && h.sourceUrl !== h.url ? `
+      <div class="link-pill">
+        <span class="lk-ico">📎</span>
+        <span class="lk-url" title="${esc(h.sourceUrl)}">原始分享链接：${esc(h.sourceUrl)}</span>
+        <button class="copy-btn" data-act="copySource" title="复制原始链接">⧉</button>
+      </div>` : ''}
+
+      ${h.parseNote ? `<p class="hint" style="margin:10px 0 0">${esc(h.parseNote)}</p>` : ''}
 
       <div class="cover-label">封面图</div>
       <div class="cover-thumb">${cover}</div>
@@ -206,7 +264,7 @@ function logItem(h) {
         ${h.cover ? `<div class="rec-thumb" style="width:36px;height:36px;flex:0 0 36px;border-radius:9px">${coverImg(h.cover)}</div>` : ''}
         <div class="log-main">
           <b>${esc(h.title || '抖音分享')}</b>
-          <small>${esc(h.chatTitle || '未记录聊天')} · ${esc(relativeTime(h.ts))}${h.error ? ' · ' + esc(h.error) : ''}</small>
+          <small>${esc(h.chatTitle || '未记录聊天')} · ${esc(relativeTime(h.ts))}${parseChips(h) ? ' · ' + parseChips(h) : ''}${h.error ? ' · ' + esc(h.error) : ''}</small>
         </div>
         <span class="tag ${ok ? 'ok' : 'bad'}">${ok ? '已发送' : '发送失败'}</span>
         <span class="chevron">${open ? '▾' : '▸'}</span>
@@ -280,17 +338,28 @@ function bind() {
           }
           return;
         }
+        if (act === 'copySource') {
+          if (!rec || !rec.sourceUrl) return;
+          try {
+            await navigator.clipboard.writeText(rec.sourceUrl);
+            detailMsg(item, '原始分享链接已复制', 'success');
+          } catch (_) {
+            detailMsg(item, '复制失败，请选中链接后手动复制', 'error');
+          }
+          return;
+        }
         if (act === 'open') {
           if (rec && rec.url) chrome.tabs.create({ url: rec.url });
           return;
         }
         if (act === 'retry') {
-          if (!rec || !rec.url) return;
+          // 重试一律用原始分享链接：EverSource 开启时可重新解析
+          if (!rec || !(rec.sourceUrl || rec.url)) return;
           el.disabled = true;
           const label = el.textContent;
           el.textContent = '重试中…';
           const r = await send('SEND', {
-            url: rec.url, title: rec.title, author: rec.author, desc: rec.desc, cover: rec.cover
+            url: rec.sourceUrl || rec.url, title: rec.title, author: rec.author, desc: rec.desc, cover: rec.cover
           });
           if (r.ok) { await load(); return; }
           el.disabled = false;
