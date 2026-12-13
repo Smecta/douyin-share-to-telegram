@@ -219,19 +219,29 @@ function showToast(message, kind, sticky) {
     }
   });
 
-  /** 定位分享图标（多个候选，兼容不同页面版本） */
-  function findShareAnchor() {
-    const sels = [
-      '[data-e2e="video-player-share-icon"]',
-      '[data-e2e="video-player-share"]',
-      '[aria-label="分享"]',
-      'div[data-e2e*="share" i]'
-    ];
-    for (const s of sels) {
-      try {
-        const el = document.querySelector(s);
-        if (el) return el;
-      } catch (_) { /* ignore */ }
+  /** 分享图标候选（真实 DOM 实测：video-player-share / feed-share-icon；兼容旧命名） */
+  const SHARE_SELECTORS = [
+    '[data-e2e="video-player-share"]',
+    '[data-e2e="video-player-share-icon"]',
+    '[data-e2e="feed-share-icon"]',
+    '[data-e2e="live-share-icon"]',
+    '[aria-label="分享"]',
+    'div[data-e2e*="share" i]'
+  ];
+
+  function isBoxVisible(el) {
+    const r = el.getBoundingClientRect();
+    return r.width > 10 && r.height > 10;
+  }
+
+  /** 定位分享图标（多个候选，只取可见的；返回第一个命中的可见元素） */
+  function findVisibleShareAnchor() {
+    for (const s of SHARE_SELECTORS) {
+      let list;
+      try { list = document.querySelectorAll(s); } catch (_) { continue; }
+      for (const el of list) {
+        if (isBoxVisible(el)) return el;
+      }
     }
     return null;
   }
@@ -247,6 +257,20 @@ function showToast(message, kind, sticky) {
       });
       if (kids.length >= 4 && r.width <= 180 && r.height > 240) return el;
       el = el.parentElement;
+    }
+    return null;
+  }
+
+  /** 找到可见的侧栏竖列：逐个候选锚点尝试向上定位 */
+  function findRail() {
+    for (const s of SHARE_SELECTORS) {
+      let list;
+      try { list = document.querySelectorAll(s); } catch (_) { continue; }
+      for (const el of list) {
+        if (!isBoxVisible(el)) continue;
+        const rail = findRailFromAnchor(el);
+        if (rail) return rail;
+      }
     }
     return null;
   }
@@ -281,7 +305,7 @@ function showToast(message, kind, sticky) {
     }
     showToast('正在获取分享链接…', 'pending', true);
 
-    const anchor = findShareAnchor();
+    const anchor = findVisibleShareAnchor();
     if (anchor) realClick(anchor);
 
     const t0 = Date.now();
@@ -310,12 +334,11 @@ function showToast(message, kind, sticky) {
   }
 
   /** 在侧栏头像上方注入 TG 按钮（已注入则跳过；页面重渲染后自动补回） */
+  let railButton = null;
   function injectRailButton() {
-    const anchor = findShareAnchor();
-    if (!anchor) return;
-    const rail = findRailFromAnchor(anchor);
+    const rail = findRail();
     if (!rail) return;
-    if (document.getElementById(RAIL_BTN_ID)) return;
+    if (railButton && railButton.isConnected && railButton.parentElement === rail) return;
 
     const btn = document.createElement('div');
     btn.id = RAIL_BTN_ID;
@@ -326,6 +349,7 @@ function showToast(message, kind, sticky) {
       '<span>TG</span>';
     btn.addEventListener('click', () => onRailButton(btn));
     rail.insertBefore(btn, rail.firstChild);
+    railButton = btn;
   }
 
   function run() {
