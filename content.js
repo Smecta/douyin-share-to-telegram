@@ -120,7 +120,7 @@
     return fallbackValid;
   }
 
-function showToast(message, kind) {
+function showToast(message, kind, sticky) {
     let toast = document.getElementById('dy2tg-toast');
     if (!toast) {
       toast = document.createElement('div');
@@ -130,6 +130,8 @@ function showToast(message, kind) {
     toast.textContent = message;
     toast.className = 'dy2tg-toast show ' + (kind || 'info');
     clearTimeout(toast._timer);
+    // sticky：过程态不自动消失，直到结果态原地替换
+    if (sticky) { toast._timer = null; return; }
     toast._timer = setTimeout(() => { toast.className = 'dy2tg-toast ' + (kind || 'info'); }, 3200);
   }
 
@@ -185,14 +187,17 @@ function showToast(message, kind) {
     // capture 阶段监听：不阻止抖音原生复制，只在其后读取链接并发送
     btn.addEventListener('click', async () => {
       if (inFlight) {
-        showToast('正在发送中，请稍候…', 'info');
+        showToast('正在发送中，请稍候…', 'pending', true);
         return;
       }
+      // 即时反馈：点击瞬间就出现过程态（旋转加载环），避免干等 Telegram 响应
+      showToast('已接管复制，正在获取分享链接…', 'pending', true);
       const url = await waitCopiedLink();
       if (!url) {
         showToast('没能读到复制链接，请再点一次', 'error');
         return;
       }
+      showToast('已复制链接，正在发送到 Telegram…', 'pending', true);
       await sendToBot(url);
     }, true);
 

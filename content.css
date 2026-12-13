@@ -33,3 +33,23 @@
 #dy2tg-toast.error::before { content: "✕"; font-size: 15px; background: linear-gradient(140deg, #ff5b7f, #e8204f); box-shadow: 0 3px 14px rgba(255, 59, 99, .6); }
 #dy2tg-toast.warning { border-color: rgba(255, 171, 61, .5) !important; }
 #dy2tg-toast.warning::before { content: "!"; font-size: 16px; background: linear-gradient(140deg, #ffc978, #d98306); }
+
+/* ---------- 过程态（发送中）：旋转加载环，点击瞬间出现，结果态原地替换 ---------- */
+#dy2tg-toast.pending {
+  border-color: rgba(37, 244, 238, .48) !important;
+  box-shadow: 0 14px 40px rgba(10, 4, 22, .42), 0 0 26px rgba(37, 244, 238, .22), inset 0 1px 0 rgba(255, 255, 255, .12) !important;
+}
+#dy2tg-toast.pending::before {
+  content: "" !important;
+  width: 20px; height: 20px; flex: 0 0 20px;
+  border-radius: 50%;
+  background: transparent !important;
+  box-shadow: none !important;
+  border: 2.5px solid rgba(255, 255, 255, .22);
+  border-top-color: #25f4ee;
+  animation: dy2tg-spin .8s linear infinite;
+}
+@keyframes dy2tg-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  #dy2tg-toast.pending::before { animation-duration: 2s; }
+}
