@@ -204,11 +204,136 @@ function showToast(message, kind, sticky) {
     return true;
   }
 
+  /* ---------------- 侧栏「TG」按钮（头像上方，风格对齐抖音原生图标列） ---------------- */
+
+  const RAIL_BTN_ID = 'dy2tg-rail-btn';
+  // MAIN world 钩子截获的 web_shorten 真短链
+  let hookUrl = '';
+  let hookAt = 0;
+  window.addEventListener('message', (e) => {
+    if (e.source !== window) return;
+    const d = e.data;
+    if (d && d.source === 'dy2tg-main' && d.type === 'SHORT_LINK' && d.url) {
+      hookUrl = d.url;
+      hookAt = Date.now();
+    }
+  });
+
+  /** 定位分享图标（多个候选，兼容不同页面版本） */
+  function findShareAnchor() {
+    const sels = [
+      '[data-e2e="video-player-share-icon"]',
+      '[data-e2e="video-player-share"]',
+      '[aria-label="分享"]',
+      'div[data-e2e*="share" i]'
+    ];
+    for (const s of sels) {
+      try {
+        const el = document.querySelector(s);
+        if (el) return el;
+      } catch (_) { /* ignore */ }
+    }
+    return null;
+  }
+
+  /** 从分享图标向上找「图标竖列」容器（含头像/赞/评论/收藏/分享 ≥4 个可见子项） */
+  function findRailFromAnchor(anchor) {
+    let el = anchor;
+    for (let i = 0; i < 8 && el; i++) {
+      const r = el.getBoundingClientRect();
+      const kids = Array.from(el.children).filter((c) => {
+        const cr = c.getBoundingClientRect();
+        return cr.width > 8 && cr.height > 8;
+      });
+      if (kids.length >= 4 && r.width <= 180 && r.height > 240) return el;
+      el = el.parentElement;
+    }
+    return null;
+  }
+
+  /** 派发一套真实指针/鼠标事件序列，保证 React 合成事件能收到 */
+  function realClick(el) {
+    const opts = { bubbles: true, cancelable: true, view: window, button: 0 };
+    try {
+      el.dispatchEvent(new PointerEvent('pointerdown', opts));
+      el.dispatchEvent(new MouseEvent('mousedown', opts));
+      el.dispatchEvent(new PointerEvent('pointerup', opts));
+      el.dispatchEvent(new MouseEvent('mouseup', opts));
+      el.dispatchEvent(new MouseEvent('click', opts));
+    } catch (_) {
+      try { el.click(); } catch (_2) { /* ignore */ }
+    }
+  }
+
+  function closeSharePanel() {
+    try {
+      document.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true
+      }));
+    } catch (_) { /* ignore */ }
+  }
+
+  /** 点击 TG 按钮：触发原生分享面板 → 钩子截获短链 → 失败降级「复制链接」读剪贴板 */
+  async function onRailButton(btn) {
+    if (inFlight) {
+      showToast('正在发送中，请稍候…', 'pending', true);
+      return;
+    }
+    showToast('正在获取分享链接…', 'pending', true);
+
+    const anchor = findShareAnchor();
+    if (anchor) realClick(anchor);
+
+    const t0 = Date.now();
+    let url = '';
+    while (Date.now() - t0 < 3500) {
+      if (hookAt > t0 && hookUrl) { url = hookUrl; break; }
+      await sleep(150);
+    }
+
+    if (!url) {
+      await sleep(700);
+      const copyBtn = findCopyButton();
+      if (copyBtn) {
+        realClick(copyBtn);
+        url = await waitCopiedLink();
+      }
+    }
+    closeSharePanel();
+
+    if (!url) {
+      showToast('获取链接失败，请改用原生「复制链接」方式', 'error');
+      return;
+    }
+    showToast('已获取链接，正在发送到 Telegram…', 'pending', true);
+    await sendToBot(url);
+  }
+
+  /** 在侧栏头像上方注入 TG 按钮（已注入则跳过；页面重渲染后自动补回） */
+  function injectRailButton() {
+    const anchor = findShareAnchor();
+    if (!anchor) return;
+    const rail = findRailFromAnchor(anchor);
+    if (!rail) return;
+    if (document.getElementById(RAIL_BTN_ID)) return;
+
+    const btn = document.createElement('div');
+    btn.id = RAIL_BTN_ID;
+    btn.setAttribute('role', 'button');
+    btn.setAttribute('aria-label', '发送到 Telegram');
+    btn.innerHTML =
+      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>' +
+      '<span>TG</span>';
+    btn.addEventListener('click', () => onRailButton(btn));
+    rail.insertBefore(btn, rail.firstChild);
+  }
+
   function run() {
     const now = Date.now();
     if (now - lastRun < 250) return;
     lastRun = now;
     bindCopyButton();
+    injectRailButton();
   }
 
   const observer = new MutationObserver(run);

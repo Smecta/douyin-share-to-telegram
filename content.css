@@ -53,3 +53,35 @@
 @media (prefers-reduced-motion: reduce) {
   #dy2tg-toast.pending::before { animation-duration: 2s; }
 }
+
+/* ---------- 侧栏「TG」按钮：头像上方，风格对齐抖音原生图标列 ---------- */
+#dy2tg-rail-btn {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  margin: 0 0 16px !important;
+  cursor: pointer !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  width: 100% !important;
+}
+#dy2tg-rail-btn svg {
+  width: 38px !important;
+  height: 38px !important;
+  fill: #fff !important;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, .28));
+  transition: transform .16s ease, opacity .16s ease;
+}
+#dy2tg-rail-btn span {
+  color: #fff !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  line-height: 1 !important;
+  letter-spacing: .2px !important;
+  opacity: .95 !important;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .22);
+}
+#dy2tg-rail-btn:hover svg { transform: scale(1.06); opacity: .92; }
+#dy2tg-rail-btn:active svg { transform: scale(.92); }
