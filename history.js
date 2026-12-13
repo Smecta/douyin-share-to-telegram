@@ -162,7 +162,7 @@ function openPlayer(itemEl, rec, urlOverride) {
       const player = new window.Player({
         el: box,
         url: srcUrl,
-        poster: { useVideoPoster: true, poster: rec.cover || '' },
+        poster: { useVideoPoster: true, poster: recordCover(rec) || '' },
         width: '100%',
         height: '100%',
         lang: 'zh-cn',
@@ -194,6 +194,14 @@ function coverImg(cover, extraClass = '') {
   return /^https?:\/\//i.test(cover || '')
     ? `<img src="${esc(cover)}" alt="" referrerpolicy="no-referrer" class="${extraClass}" data-cover="1">`
     : '';
+}
+
+/** 封面保底：解析 cover → 图集第一张 → 实况第一帧（旧记录缺 cover 时也能显示） */
+function recordCover(h) {
+  if (/^https?:\/\//i.test(h.cover || '')) return h.cover;
+  if (Array.isArray(h.images) && h.images.length && h.images[0]) return h.images[0];
+  if (Array.isArray(h.livePhotos) && h.livePhotos.length && h.livePhotos[0] && h.livePhotos[0].image) return h.livePhotos[0].image;
+  return '';
 }
 
 function bindCoverFallback(root) {
@@ -330,7 +338,7 @@ function detailCard(h) {
   const hasMedia = !!(h.mediaUrl || (h.images && h.images.length) || (h.livePhotos && h.livePhotos.length));
   // 播放入口只给视频类型；图集 / 实况走各自的网格
   const canPlayVideo = !!(playableUrl(h) && !isGallery && !isLive);
-  const cover = coverImg(h.cover);
+  const cover = coverImg(recordCover(h));
   const chips = [
     h.mediaType ? esc(h.mediaType) : '',
     qualityLabel(h),
@@ -427,7 +435,7 @@ function logItem(h) {
   return `
     <div class="log-item ${open ? 'open' : ''}" data-id="${esc(h.id)}">
       <div class="log-row" data-act="toggle">
-        ${h.cover ? `<div class="rec-thumb" style="width:36px;height:36px;flex:0 0 36px;border-radius:9px">${coverImg(h.cover)}</div>` : ''}
+        ${recordCover(h) ? `<div class="rec-thumb" style="width:36px;height:36px;flex:0 0 36px;border-radius:9px">${coverImg(recordCover(h))}</div>` : ''}
         <div class="log-main">
           <b>${esc(h.title || '抖音分享')}${h.parseStatus === 'failed' ? ' <span style="color:var(--amber,#f0a020);font-weight:600;font-size:11px">⚠️解析失败·仅记录链接</span>' : h.parseStatus === 'fallback' ? ' <span style="color:var(--amber,#f0a020);font-weight:600;font-size:11px">⚠️解析失败·数据为页面抓取</span>' : ''}</b>
           <small>${esc(h.chatTitle || '未记录聊天')} · ${esc(relativeTime(h.ts))}${parseChips(h) ? ' · ' + parseChips(h) : ''}${h.error ? ' · ' + esc(h.error) : ''}</small>

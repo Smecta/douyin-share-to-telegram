@@ -272,6 +272,9 @@ async function handleMessage(msg) {
           if (parsed.author) displayAuthor = parsed.author.slice(0, 60);
           if (parsed.desc) displayDesc = parsed.desc.slice(0, 300);
           if (parsed.cover) displayCover = parsed.cover;
+          // 封面保底：解析结果没有 cover 时，依次取图集第一张 / 实况第一帧
+          if (!displayCover && parseImages.length) displayCover = parseImages[0];
+          if (!displayCover && parseLivePhotos.length && parseLivePhotos[0].image) displayCover = parseLivePhotos[0].image;
         } catch (err) {
           parseStatus = 'failed';
           parseNote = '解析失败，仅记录链接（不做网页抓取）：' + friendlyError(err);
