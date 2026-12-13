@@ -188,15 +188,9 @@ async function handleMessage(msg) {
       return ok({ state: publicState(await getConfig()), message: '目标聊天已保存' });
     }
 
-    // 设置群聊 @提及的对方 Bot 用户名（去掉 @ 前缀，只允许合法字符）
+    // 设置群聊 @提及的对方 Bot 用户名（功能已下线，保留 case 以兼容旧消息，直接返回当前状态）
     case 'SET_MENTION_BOT': {
-      const raw = String(msg.mention || '').trim().replace(/^@+/, '');
-      const mention = raw.replace(/[^A-Za-z0-9_]/g, '').slice(0, 32);
-      await saveConfig({ mentionBot: mention });
-      return ok({
-        state: publicState(await getConfig()),
-        message: mention ? `已设置群聊 @提及：@${mention}` : '已清除群聊 @提及'
-      });
+      return ok({ state: publicState(await getConfig()), message: '该功能已下线' });
     }
 
     // 测试 EverSource 解析：用用户提供的分享链接跑一次完整解析
@@ -286,11 +280,8 @@ async function handleMessage(msg) {
         parseNote = '非抖音链接，跳过解析';
       }
 
-      // 仅在群聊（group / supergroup）且配置了对方 Bot 时追加 @提及；私聊保持纯链接
-      const isGroup = chat.type === 'group' || chat.type === 'supergroup';
-      const mention = isGroup ? (cfg.mentionBot || '') : '';
-      // 发送到 Telegram 的内容始终是原始分享链接，不受解析影响
-      const built = buildMessage(displayTitle, url, mention);
+      // @提及功能已下线：无论私聊还是群聊，都只发送纯链接
+      const built = buildMessage(displayTitle, url);
       const text = built.text;
       try {
         await sendMessage(cfg.botToken, chat.id, text, built.entities);
