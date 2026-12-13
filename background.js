@@ -34,6 +34,86 @@ function isDuplicate(url, chatId) {
 function ok(data) { return { ok: true, ...(data || {}) }; }
 function fail(error) { return { ok: false, error: friendlyError(error) }; }
 
+// —— 下载：清单构造 + chrome.downloads 带代理回退 ——
+
+/** Windows / macOS 非法文件名字符清洗 */
+function sanitizeFilename(s) {
+  return String(s || '').replace(/[\\/:*?"<>|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** 按记录类型构造下载清单 [{ url, filename }]；msg.kind = 'all' | 'one'，msg.index 单张下标 */
+function buildDownloadJobs(rec, msg) {
+  const kind = msg.kind === 'one' ? 'one' : 'all';
+  const index = Number(msg.index) >= 0 ? Number(msg.index) : -1;
+  const baseName = sanitizeFilename(rec.title || '抖音分享').slice(0, 40) || '抖音分享';
+  const baseDir = '抖音分享/' + baseName + '-' + (rec.parseAwemeId ? rec.parseAwemeId.slice(-6) : String(rec.id).slice(-4));
+  const jobs = [];
+
+  if (rec.mediaType === '图集' && Array.isArray(rec.images) && rec.images.length) {
+    if (kind === 'one' && index >= 0 && rec.images[index]) {
+      jobs.push({ url: rec.images[index], filename: `${baseDir}-第${index + 1}张.jpeg` });
+    } else {
+      rec.images.forEach((u, i) => jobs.push({ url: u, filename: `${baseDir}-第${i + 1}张.jpeg` }));
+    }
+  } else if (rec.mediaType === '实况' && Array.isArray(rec.livePhotos) && rec.livePhotos.length) {
+    if (kind === 'one' && index >= 0 && rec.livePhotos[index]) {
+      const p = rec.livePhotos[index];
+      if (p.image) jobs.push({ url: p.image, filename: `${baseDir}-实况${index + 1}.jpeg` });
+      if (p.video) jobs.push({ url: p.video, filename: `${baseDir}-实况${index + 1}.mp4` });
+    } else {
+      rec.livePhotos.forEach((p, i) => {
+        if (p.image) jobs.push({ url: p.image, filename: `${baseDir}-实况${i + 1}.jpeg` });
+        if (p.video) jobs.push({ url: p.video, filename: `${baseDir}-实况${i + 1}.mp4` });
+      });
+    }
+  } else if (rec.mediaUrl) {
+    const isAudio = /\.(mp3|m4a|aac)(\?|$)/i.test(rec.mediaUrl);
+    jobs.push({ url: rec.mediaUrl, filename: baseDir + (isAudio ? '.mp3' : '.mp4') });
+  }
+  // 限制单次下载数量，防止极端图集打爆下载队列
+  return jobs.slice(0, 30);
+}
+
+/** 单个下载任务：先直链；启动失败或中断（非用户取消）时换 /media 代理重试一次 */
+function downloadOne(job) {
+  return new Promise((resolve) => {
+    let retried = false;
+    const proxied = EVERSOURCE_ENDPOINT + '/media?url=' + encodeURIComponent(job.url);
+
+    const start = (url) => {
+      chrome.downloads.download({ url, filename: job.filename, saveAs: false }, (downloadId) => {
+        if (chrome.runtime.lastError || !downloadId) {
+          if (!retried) { retried = true; start(proxied); return; }
+          resolve(false);
+          return;
+        }
+        const onChange = (delta) => {
+          if (delta.id !== downloadId) return;
+          const st = delta.state && delta.state.current;
+          if (st === 'complete') { cleanup(); resolve(true); return; }
+          if (st === 'interrupted') {
+            const err = (delta.error && delta.error.current) || '';
+            cleanup();
+            if (err !== 'USER_CANCELED' && !retried) { retried = true; start(proxied); return; }
+            resolve(false);
+          }
+        };
+        const cleanup = () => chrome.downloads.onChanged.removeListener(onChange);
+        chrome.downloads.onChanged.addListener(onChange);
+        // 大文件保护：60s 后不再监听（下载继续，只是不再反馈结果）
+        setTimeout(() => { cleanup(); resolve(true); }, 60000);
+      });
+    };
+    start(job.url);
+  });
+}
+
+async function runDownloads(jobs) {
+  const results = await Promise.all(jobs.map(downloadOne));
+  const started = results.filter(Boolean).length;
+  return { ok: started > 0, started, total: jobs.length };
+}
+
 /** 统一的消息路由 */
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   handleMessage(msg, sender)
@@ -178,6 +258,8 @@ async function handleMessage(msg) {
       let parseSource = '';
       let parseAwemeId = '';
       let mediaUrl = '';
+      let parseImages = [];      // 图集图片直链
+      let parseLivePhotos = [];  // 实况 [{image, video}]
       if (isDouyinLink(url)) {
         try {
           const parsed = await parseDouyinViaEverSource(EVERSOURCE_ENDPOINT, url);
@@ -188,6 +270,8 @@ async function handleMessage(msg) {
           parseDuration = parsed.duration || 0;
           parseSource = parsed.originalSource || '';
           parseAwemeId = parsed.awemeId || '';
+          parseImages = Array.isArray(parsed.images) ? parsed.images : [];
+          parseLivePhotos = Array.isArray(parsed.livePhotos) ? parsed.livePhotos : [];
           parseStatus = 'parsed';
           parseNote = `已解析展示数据（${parsed.mediaType} · ${parsed.original ? '原画' : '转码最高档'}）`;
           if (parsed.title) displayTitle = parsed.title.slice(0, 120);
@@ -214,7 +298,8 @@ async function handleMessage(msg) {
           title: displayTitle, url, author: displayAuthor, desc: displayDesc, cover: displayCover,
           chatId: chat.id, chatTitle: chat.title, status: 'success',
           sourceUrl: url, parseStatus, parseNote, mediaType, quality,
-          parseSize, parseDuration, parseSource, parseAwemeId, mediaUrl
+          parseSize, parseDuration, parseSource, parseAwemeId, mediaUrl,
+          images: parseImages, livePhotos: parseLivePhotos
         });
         return ok({
           message: `已发送到「${chat.title}」`
@@ -227,7 +312,8 @@ async function handleMessage(msg) {
           title: displayTitle, url, author: displayAuthor, desc: displayDesc, cover: displayCover,
           chatId: chat.id, chatTitle: chat.title, status: 'failed', error,
           sourceUrl: url, parseStatus, parseNote, mediaType, quality,
-          parseSize, parseDuration, parseSource, parseAwemeId, mediaUrl
+          parseSize, parseDuration, parseSource, parseAwemeId, mediaUrl,
+          images: parseImages, livePhotos: parseLivePhotos
         });
         return { ok: false, code: 'API_ERROR', error };
       }
@@ -271,6 +357,27 @@ async function handleMessage(msg) {
     case 'CLEAR_HISTORY': {
       await clearHistory();
       return ok({ message: '历史记录已清空' });
+    }
+
+    // 下载解析出的媒体：视频直链 / 图集逐张 / 实况图+视频。
+    // 抖音 CDN 直链带时效与防盗链，直链启动失败或中断时自动换 EverSource /media 边缘代理重试。
+    case 'DOWNLOAD_MEDIA': {
+      const id = String(msg.id || '');
+      if (!id) return fail(new Error('缺少记录 ID'));
+      const rec = (await getHistory(0)).find((h) => String(h.id) === id);
+      if (!rec) return fail(new Error('记录不存在或已被删除'));
+
+      const jobs = buildDownloadJobs(rec, msg);
+      if (!jobs.length) {
+        return fail(new Error('该记录没有可下载的媒体文件（解析未获得直链，重新分享一次即可）'));
+      }
+      const started = await runDownloads(jobs);
+      if (!started.ok) return fail(new Error(started.error || '下载启动失败，请检查网络或稍后重试'));
+      return ok({
+        message: started.total > 1
+          ? `已开始下载 ${started.started}/${started.total} 个文件（保存到浏览器默认下载目录的「抖音分享」文件夹）`
+          : '已开始下载，保存到浏览器默认下载目录的「抖音分享」文件夹'
+      });
     }
 
     case 'OPEN_SETTINGS': {

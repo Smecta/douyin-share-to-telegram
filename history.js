@@ -125,14 +125,14 @@ function playableUrl(h) {
   return '';
 }
 
-/** 在详情卡封面位置展开播放器；直链失败自动换 EverSource /media 边缘代理重试 */
-function openPlayer(itemEl, rec) {
+/** 在详情卡封面位置展开播放器；可传入直链覆盖（实况视频用）；直链失败自动换 EverSource /media 边缘代理重试 */
+function openPlayer(itemEl, rec, urlOverride) {
   const card = itemEl.querySelector('.detail-card');
   const coverBox = card && card.querySelector('.detail-cover');
   if (!window.Player) { detailMsg(itemEl, '播放器未加载，请重新加载扩展后重试', 'error'); return; }
   if (!coverBox) return;
 
-  const url = playableUrl(rec);
+  const url = urlOverride || playableUrl(rec);
   if (!url) {
     detailMsg(itemEl, '该记录没有可播放的视频直链（重新分享一次，解析出直链后即可预览）', 'error');
     return;
@@ -197,8 +197,11 @@ function coverImg(cover, extraClass = '') {
 }
 
 function bindCoverFallback(root) {
-  (root || document).querySelectorAll('img[data-cover]').forEach((img) => {
-    img.addEventListener('error', () => { img.style.display = 'none'; });
+  (root || document).querySelectorAll('img[data-cover], img[data-media]').forEach((img) => {
+    img.addEventListener('error', () => {
+      img.style.display = 'none';
+      img.parentElement && img.parentElement.classList.add('img-broken');
+    });
   });
 }
 
@@ -287,67 +290,133 @@ function render() {
   bind();
 }
 
-/** 详情卡：按设计稿重做 */
+/** 图集网格：每张图 + 序号 + 单张下载按钮 */
+function galleryGrid(h) {
+  const imgs = h.images || [];
+  return `
+    <div class="dc-gallery cols-3">
+      ${imgs.map((u, i) => `
+        <figure class="dc-cell">
+          <img src="${esc(u)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-media="1">
+          <span class="dc-cell-idx">${i + 1}</span>
+          <button class="dc-dl-one" data-act="download" data-kind="one" data-index="${i}" title="下载第 ${i + 1} 张">⬇</button>
+        </figure>`).join('')}
+    </div>`;
+}
+
+/** 实况网格：静态图 + 「实况」标记（点击播放实况视频）+ 单组下载按钮 */
+function liveGrid(h) {
+  const ph = h.livePhotos || [];
+  return `
+    <div class="dc-gallery cols-2">
+      ${ph.map((p, i) => `
+        <figure class="dc-cell">
+          <img src="${esc(p.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" data-media="1">
+          ${p.video ? `<span class="dc-live-badge" data-act="playLive" data-index="${i}" title="播放实况视频">实况 ▶</span>` : ''}
+          <button class="dc-dl-one" data-act="download" data-kind="one" data-index="${i}" title="下载第 ${i + 1} 组（图 + 实况视频）">⬇</button>
+        </figure>`).join('')}
+    </div>`;
+}
+
+/**
+ * 详情卡 v2：分组布局（状态条 / 主信息 / 媒体与下载 / 链接 / Telegram 回执）。
+ * 视频、图集、实况三种媒体类型各自渲染；旧记录（无解析数据）自动降级。
+ */
 function detailCard(h) {
   const ok = h.status === 'success';
   const author = h.author || '抖音用户';
-  const desc = h.desc || h.title || '抖音分享';
+  const isGallery = h.mediaType === '图集';
+  const isLive = h.mediaType === '实况';
+  const hasMedia = !!(h.mediaUrl || (h.images && h.images.length) || (h.livePhotos && h.livePhotos.length));
+  // 播放入口只给视频类型；图集 / 实况走各自的网格
+  const canPlayVideo = !!(playableUrl(h) && !isGallery && !isLive);
   const cover = coverImg(h.cover);
+  const chips = [
+    h.mediaType ? esc(h.mediaType) : '',
+    qualityLabel(h),
+    fmtSize(h.parseSize),
+    fmtDuration(h.parseDuration)
+  ].filter(Boolean).join(' · ');
+
   return `
     <div class="detail-card">
       <button class="detail-close" data-act="toggle" title="收起">✕</button>
-      <div class="detail-top">
+
+      <!-- 紧凑状态条：成功只占一行，失败才展开错误与重试 -->
+      <div class="dc-status ${ok ? 'ok' : 'bad'}">
+        <span class="dc-status-dot">${ok ? '✓' : '✕'}</span>
+        <b>${ok ? `已发送到「${esc(h.chatTitle || '未记录聊天')}」` : '发送失败'}</b>
+        ${!ok ? `<button class="btn-retry" data-act="retry">🔄 重试</button>` : ''}
+        <span class="dc-status-time">${esc(fmtTime(h.ts))}</span>
+      </div>
+      ${!ok ? `<div class="dc-error">${esc(h.error || '未能送达，请检查网络后重试')}</div>` : ''}
+
+      <!-- 主信息：封面 + 标题 / 作者 / 元信息 chips / 描述 -->
+      <div class="dc-head">
         <div class="detail-cover">
           ${cover}
-          <span class="detail-play ${playableUrl(h) ? '' : 'disabled'}" data-act="play" title="${playableUrl(h) ? '播放视频' : '无视频直链，重新分享一次即可播放'}">▶</span>
+          <span class="dc-type-badge">${isGallery ? '🖼 图集' : isLive ? '● 实况' : '🎬 视频'}</span>
+          ${canPlayVideo ? `<span class="detail-play" data-act="play" title="播放视频">▶</span>` : ''}
         </div>
-        <div>
+        <div class="dc-head-info">
           <div class="detail-title">${esc(h.title || '抖音分享')}</div>
           <div class="detail-author"><span class="avatar">${esc(author.replace(/^@/, '').slice(0, 1))}</span>${esc(author)}</div>
-          <p class="detail-desc">${esc(desc)}</p>
-          ${parseChips(h) ? `<div class="detail-meta-row" style="margin-top:8px"><span class="detail-meta-chip">🧩 ${parseChips(h)}</span>${h.parseSource ? `<span class="detail-meta-chip">解析来源：${esc(parseSourceLabel(h.parseSource) || h.parseSource)}</span>` : ''}${h.parseAwemeId ? `<span class="detail-meta-chip">作品ID ${esc(h.parseAwemeId)}</span>` : ''}</div>` : ''}
-          ${h.parseStatus === 'fallback' ? `<div class="detail-meta-row" style="margin-top:6px"><span class="detail-meta-chip" style="background:var(--fill-amber,rgba(240,160,32,.16));color:var(--amber,#f0a020)">⚠️ ${esc(h.parseNote || '解析失败，以下展示数据为页面抓取，可能不准确')}</span></div>` : ''}
-          ${h.parseStatus === 'failed' ? `<div class="detail-meta-row" style="margin-top:6px"><span class="detail-meta-chip" style="background:var(--fill-amber,rgba(240,160,32,.16));color:var(--amber,#f0a020)">⚠️ ${esc(h.parseNote || '解析失败，仅记录了分享链接，未记录标题 / 封面等展示数据')}</span></div>` : ''}
+          ${chips || h.parseSource ? `
+          <div class="detail-meta-row">
+            ${chips ? `<span class="detail-meta-chip">${chips}</span>` : ''}
+            ${h.parseSource ? `<span class="detail-meta-chip">${esc(parseSourceLabel(h.parseSource) || h.parseSource)}</span>` : ''}
+            ${h.parseAwemeId ? `<span class="detail-meta-chip">作品ID ${esc(h.parseAwemeId)}</span>` : ''}
+          </div>` : ''}
+          ${h.parseStatus !== 'parsed' ? `<div class="dc-parse-warn">⚠️ ${esc(h.parseNote || '解析数据缺失，以下展示可能不完整')}</div>` : ''}
+          ${h.desc ? `<p class="detail-desc">${esc(h.desc)}</p>` : ''}
         </div>
       </div>
 
-      <div class="link-pill">
-        <span class="lk-ico">🔗</span>
-        <span class="lk-url" title="${esc(h.url)}">分享链接：${esc(h.url || '（无链接）')}</span>
-        <button class="copy-btn" data-act="copy" title="复制分享链接">⧉</button>
+      <!-- 媒体与下载：按类型渲染预览 + 下载入口 -->
+      <div class="dc-section">
+        <div class="dc-section-title">媒体与下载</div>
+        ${isGallery && h.images && h.images.length ? galleryGrid(h)
+          : isLive && h.livePhotos && h.livePhotos.length ? liveGrid(h)
+          : canPlayVideo ? `<div class="dc-video-hint">点击封面上的 ▶ 预览播放（西瓜播放器）</div>`
+          : `<p class="hint">解析未获得媒体直链${h.parseStatus === 'parsed' ? '（图集 / 实况除外）' : '，重新分享一次即可'}</p>`}
+        ${hasMedia ? `
+        <div class="dc-dl-row">
+          <button class="dc-dl-main" data-act="download" data-kind="all">
+            ⬇ ${isGallery ? `下载全部 ${h.images.length} 张图片`
+              : isLive ? `下载全部 ${h.livePhotos.length} 组实况（图 + 视频）`
+              : `下载视频${h.parseSize ? `（${fmtSize(h.parseSize)}）` : ''}`}
+          </button>
+        </div>` : ''}
       </div>
 
-      ${h.mediaUrl ? `
-      <div class="link-pill">
-        <span class="lk-ico">🎬</span>
-        <span class="lk-url" title="${esc(h.mediaUrl)}">解析直链（仅预览用，未发送）：${esc(h.mediaUrl)}</span>
-        <button class="copy-btn" data-act="copyMedia" title="复制解析直链">⧉</button>
+      <!-- 链接：分享链接 + 解析直链 -->
+      <div class="dc-section">
+        <div class="dc-section-title">链接</div>
+        <div class="link-pill">
+          <span class="lk-ico">🔗</span>
+          <span class="lk-url" title="${esc(h.url)}">分享链接：${esc(h.url || '（无链接）')}</span>
+          <button class="copy-btn" data-act="copy" title="复制分享链接">⧉</button>
+        </div>
+        ${h.mediaUrl ? `
+        <div class="link-pill">
+          <span class="lk-ico">🎬</span>
+          <span class="lk-url" title="${esc(h.mediaUrl)}">解析直链（仅预览用，未发送）：${esc(h.mediaUrl)}</span>
+          <button class="copy-btn" data-act="copyMedia" title="复制解析直链">⧉</button>
+        </div>` : ''}
+      </div>
+
+      <!-- Telegram 回执：发送成功的消息预览 -->
+      ${ok && (h.sentTitle || h.title) ? `
+      <div class="tg-chip">
+        <span class="tg-ico">✈</span>
+        <span class="tg-text">${esc(h.sentTitle || h.title)}</span>
+        <span class="tg-time">${esc(clockTime(h.ts))}</span>
       </div>` : ''}
 
-      ${h.parseNote ? `<p class="hint" style="margin:10px 0 0">${esc(h.parseNote)}</p>` : ''}
-
-      <div class="cover-label">封面图</div>
-      <div class="cover-thumb">${cover}</div>
-
+      <!-- 元信息：目标 / 聊天 ID -->
       <div class="detail-meta-row">
-        <span class="detail-meta-chip">${esc(fmtTime(h.ts))}</span>
         <span class="detail-meta-chip">发送至 ${esc(h.chatTitle || '未记录聊天')}</span>
         ${h.chatId ? `<span class="detail-meta-chip">ID ${esc(h.chatId)}</span>` : ''}
-      </div>
-
-      <div class="status-card ${ok ? 'ok' : 'bad'}">
-        <div class="status-head">
-          <span class="status-icon">${ok ? '✓' : '✕'}</span>
-          <span class="status-title">${ok ? '发送成功' : '发送失败'}</span>
-          ${ok ? '' : '<button class="btn-retry" data-act="retry">🔄 重试</button>'}
-          ${ok ? '' : `<p class="status-sub">${esc(h.error || '未能送达，请检查网络后重试')}</p>`}
-        </div>
-        ${ok ? `
-          <div class="tg-chip">
-            <span class="tg-ico">✈</span>
-            <span class="tg-text">${esc(h.sentTitle || h.title || '抖音分享')}</span>
-            <span class="tg-time">${esc(clockTime(h.ts))}</span>
-          </div>` : ''}
       </div>
     </div>`;
 }
@@ -372,6 +441,7 @@ function logItem(h) {
           <div class="detail-actions">
             <button class="btn ghost" data-act="copy"><span>⧉</span> 复制链接</button>
             <button class="btn ghost" data-act="open" ${h.url ? '' : 'disabled'}><span>↗</span> 打开链接</button>
+            <button class="btn ghost" data-act="download" data-kind="all"><span>⬇</span> 下载</button>
             <button class="btn ghost danger-text" data-act="delete"><span>✕</span> 删除记录</button>
           </div>
           <div class="msg" data-role="detailmsg"></div>
@@ -427,6 +497,25 @@ function bind() {
         }
         if (act === 'play') {
           openPlayer(item, rec);
+          return;
+        }
+        if (act === 'playLive') {
+          const idx = Number(el.dataset.index) >= 0 ? Number(el.dataset.index) : -1;
+          const p = rec && Array.isArray(rec.livePhotos) ? rec.livePhotos[idx] : null;
+          if (!p || !p.video) { detailMsg(item, '该实况没有视频直链', 'error'); return; }
+          openPlayer(item, rec, p.video);
+          return;
+        }
+        if (act === 'download') {
+          if (!rec) return;
+          el.disabled = true;
+          const label = el.textContent;
+          if (el.classList.contains('dc-dl-one')) el.textContent = '…';
+          else el.textContent = '准备下载…';
+          const res = await send('DOWNLOAD_MEDIA', { id, kind: el.dataset.kind || 'all', index: el.dataset.index ?? -1 });
+          el.disabled = false;
+          el.textContent = label;
+          detailMsg(item, res.ok ? res.message : (res.error || '下载失败'), res.ok ? 'success' : 'error');
           return;
         }
         if (act === 'copy') {
