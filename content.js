@@ -204,9 +204,8 @@ function showToast(message, kind, sticky) {
     return true;
   }
 
-  /* ---------------- 侧栏「TG」按钮（头像上方，风格对齐抖音原生图标列） ---------------- */
+  /* ---------------- 接管原生「分享」按钮：点分享图标 → 截获短链 → 自动发送 ---------------- */
 
-  const RAIL_BTN_ID = 'dy2tg-rail-btn';
   // MAIN world 钩子截获的 web_shorten 真短链
   let hookUrl = '';
   let hookAt = 0;
@@ -219,7 +218,7 @@ function showToast(message, kind, sticky) {
     }
   });
 
-  /** 分享图标候选（真实 DOM 实测：video-player-share / feed-share-icon；兼容旧命名） */
+  /** 分享图标候选（真实 DOM 实测：video-player-share / feed-share-icon；兼容旧命名与详情页信息栏） */
   const SHARE_SELECTORS = [
     '[data-e2e="video-player-share"]',
     '[data-e2e="video-player-share-icon"]',
@@ -234,45 +233,46 @@ function showToast(message, kind, sticky) {
     return r.width > 10 && r.height > 10;
   }
 
-  /** 定位分享图标（多个候选，只取可见的；返回第一个命中的可见元素） */
-  function findVisibleShareAnchor() {
-    for (const s of SHARE_SELECTORS) {
-      let list;
-      try { list = document.querySelectorAll(s); } catch (_) { continue; }
-      for (const el of list) {
-        if (isBoxVisible(el)) return el;
-      }
-    }
-    return null;
-  }
-
-  /** 从分享图标向上找「图标竖列」容器（含头像/赞/评论/收藏/分享 ≥4 个可见子项） */
-  function findRailFromAnchor(anchor) {
-    let el = anchor;
-    for (let i = 0; i < 8 && el; i++) {
-      const r = el.getBoundingClientRect();
-      const kids = Array.from(el.children).filter((c) => {
-        const cr = c.getBoundingClientRect();
-        return cr.width > 8 && cr.height > 8;
-      });
-      if (kids.length >= 4 && r.width <= 180 && r.height > 240) return el;
-      el = el.parentElement;
-    }
-    return null;
-  }
-
-  /** 找到可见的侧栏竖列：逐个候选锚点尝试向上定位 */
-  function findRail() {
+  /** 给所有可见的「分享」图标绑定接管逻辑（capture 阶段；每个 DOM 节点只绑一次） */
+  function bindShareButton() {
     for (const s of SHARE_SELECTORS) {
       let list;
       try { list = document.querySelectorAll(s); } catch (_) { continue; }
       for (const el of list) {
         if (!isBoxVisible(el)) continue;
-        const rail = findRailFromAnchor(el);
-        if (rail) return rail;
+        if (el.getAttribute(BOUND_ATTR) === 'share') continue;
+        el.setAttribute(BOUND_ATTR, 'share');
+        el.addEventListener('click', async () => {
+          if (inFlight) {
+            showToast('正在发送中，请稍候…', 'pending', true);
+            return;
+          }
+          // 即时反馈；不阻止原生行为：分享面板照常打开可用
+          showToast('已接管分享，正在获取链接…', 'pending', true);
+          const t0 = Date.now();
+          let url = '';
+          while (Date.now() - t0 < 3500) {
+            if (hookAt > t0 && hookUrl) { url = hookUrl; break; }
+            await sleep(150);
+          }
+          if (!url) {
+            // 个别页面不请求 web_shorten：自动点面板里的「复制链接」兜底
+            await sleep(700);
+            const copyBtn = findCopyButton();
+            if (copyBtn) {
+              realClick(copyBtn);
+              url = await waitCopiedLink();
+            }
+          }
+          if (!url) {
+            showToast('没能获取分享链接，请改用「复制链接」方式', 'error');
+            return;
+          }
+          showToast('已获取链接，正在发送到 Telegram…', 'pending', true);
+          await sendToBot(url);
+        }, true);
       }
     }
-    return null;
   }
 
   /** 派发一套真实指针/鼠标事件序列，保证 React 合成事件能收到 */
@@ -289,75 +289,12 @@ function showToast(message, kind, sticky) {
     }
   }
 
-  function closeSharePanel() {
-    try {
-      document.dispatchEvent(new KeyboardEvent('keydown', {
-        key: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true
-      }));
-    } catch (_) { /* ignore */ }
-  }
-
-  /** 点击 TG 按钮：触发原生分享面板 → 钩子截获短链 → 失败降级「复制链接」读剪贴板 */
-  async function onRailButton(btn) {
-    if (inFlight) {
-      showToast('正在发送中，请稍候…', 'pending', true);
-      return;
-    }
-    showToast('正在获取分享链接…', 'pending', true);
-
-    const anchor = findVisibleShareAnchor();
-    if (anchor) realClick(anchor);
-
-    const t0 = Date.now();
-    let url = '';
-    while (Date.now() - t0 < 3500) {
-      if (hookAt > t0 && hookUrl) { url = hookUrl; break; }
-      await sleep(150);
-    }
-
-    if (!url) {
-      await sleep(700);
-      const copyBtn = findCopyButton();
-      if (copyBtn) {
-        realClick(copyBtn);
-        url = await waitCopiedLink();
-      }
-    }
-    closeSharePanel();
-
-    if (!url) {
-      showToast('获取链接失败，请改用原生「复制链接」方式', 'error');
-      return;
-    }
-    showToast('已获取链接，正在发送到 Telegram…', 'pending', true);
-    await sendToBot(url);
-  }
-
-  /** 在侧栏头像上方注入 TG 按钮（已注入则跳过；页面重渲染后自动补回） */
-  let railButton = null;
-  function injectRailButton() {
-    const rail = findRail();
-    if (!rail) return;
-    if (railButton && railButton.isConnected && railButton.parentElement === rail) return;
-
-    const btn = document.createElement('div');
-    btn.id = RAIL_BTN_ID;
-    btn.setAttribute('role', 'button');
-    btn.setAttribute('aria-label', '发送到 Telegram');
-    btn.innerHTML =
-      '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>' +
-      '<span>TG</span>';
-    btn.addEventListener('click', () => onRailButton(btn));
-    rail.insertBefore(btn, rail.firstChild);
-    railButton = btn;
-  }
-
   function run() {
     const now = Date.now();
     if (now - lastRun < 250) return;
     lastRun = now;
     bindCopyButton();
-    injectRailButton();
+    bindShareButton();
   }
 
   const observer = new MutationObserver(run);
