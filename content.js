@@ -10,7 +10,12 @@
 
   const BOUND_ATTR = 'data-dy2tg-bound';
   let lastRun = 0;
-  let inFlight = false;
+
+  /* ---------------- 发送队列：点击立即入队，后台串行逐个发送 ---------------- */
+  const sendQueue = [];
+  let workerRunning = false;
+  // MAIN world 钩子截获的 web_shorten 短链事件池（FIFO，按任务创建时间认领）
+  const linkEvents = [];
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -147,34 +152,116 @@ function showToast(message, kind, sticky) {
   }
 
   /**
-   * 把链接发给 Bot。只传链接本身：历史展示数据（标题 / 作者 / 封面等）
+   * 从事件池认领一条「晚于 ts」的短链（FIFO，保证与点击顺序一致）；
+   * 顺带丢弃 8 秒以上的陈旧事件，避免误认领旧面板的链接。
+   */
+  function takeLinkAfter(ts) {
+    const now = Date.now();
+    for (let i = linkEvents.length - 1; i >= 0; i--) {
+      if (now - linkEvents[i].ts > 8000) { linkEvents.splice(i, 1); }
+    }
+    for (let i = 0; i < linkEvents.length; i++) {
+      if (linkEvents[i].ts > ts) {
+        return linkEvents.splice(i, 1)[0].url;
+      }
+    }
+    return '';
+  }
+
+  function enqueueSend(mode, waitingMsg) {
+    const task = { t0: Date.now(), mode, result: null };
+    sendQueue.push(task);
+    if (sendQueue.length > 1) {
+      showToast(waitingMsg + `（已加入队列，第 ${sendQueue.length} 个，发完前面自动发）`, 'pending', true);
+    } else {
+      showToast(waitingMsg, 'pending', true);
+    }
+    processQueue();
+    return task;
+  }
+
+  /** 单一工人：串行处理队列，逐个获取链接并发送 */
+  async function processQueue() {
+    if (workerRunning) return;
+    workerRunning = true;
+    try {
+      while (sendQueue.length) {
+        const task = sendQueue[0];
+        try {
+          await runTask(task);
+        } catch (err) {
+          task.result = { kind: 'error', msg: '发送失败：' + ((err && err.message) || String(err)) };
+        }
+        sendQueue.shift();
+        reportTaskResult(task);
+      }
+    } finally {
+      workerRunning = false;
+    }
+  }
+
+  /**
+   * 执行单个队列任务：先拿链接，再发后台。
+   * 只传链接本身：历史展示数据（标题 / 作者 / 封面等）
    * 全部由后台经 EverSource 解析获得，不再做任何网页抓取——
    * 页面抓取在抖音网页上会拿到推荐流里其它视频的内容，导致数据张冠李戴。
    */
-  async function sendToBot(url) {
-    if (inFlight) return;
-    inFlight = true;
-    try {
-      const res = await sendToBackground({ type: 'SEND', url });
-      if (res && res.ok) {
-        if (res.duplicate) {
-          showToast(res.message || '刚刚已发送过，已跳过', 'info');
-        } else {
-          showToast('已发送到 Telegram ✓', 'success');
+  async function runTask(task) {
+    let url = '';
+    if (task.mode === 'share') {
+      // 优先钩子短链（从点击时刻起的新事件，最多等 3.5s）
+      const deadline = task.t0 + 3500;
+      while (Date.now() < deadline) {
+        url = takeLinkAfter(task.t0);
+        if (url) break;
+        await sleep(150);
+      }
+      if (!url) {
+        // 个别页面不请求 web_shorten：自动点面板里的「复制链接」兜底；
+        // 此时事件池里都是更早面板的旧事件，全部作废防串台
+        await sleep(500);
+        const copyBtn = findCopyButton();
+        if (copyBtn) {
+          realClick(copyBtn);
+          url = await waitCopiedLink();
         }
-        return;
+        linkEvents.length = 0;
       }
-      if (res && (res.code === 'NEED_SETUP' || res.code === 'NEED_CHAT')) {
-        showToast((res.error || '请先完成设置') + ' · 点击打开设置页', 'warning');
-        bindToastClick();
-        return;
-      }
-      showToast('发送失败：' + ((res && res.error) || '未知错误'), 'error');
-    } catch (err) {
-      showToast('发送失败：' + (err && err.message ? err.message : err), 'error');
-    } finally {
-      inFlight = false;
+    } else {
+      // copy 模式：链接已在剪贴板
+      url = await waitCopiedLink();
     }
+
+    if (!url) {
+      task.result = task.mode === 'share'
+        ? { kind: 'error', msg: '没能获取分享链接，请改用「复制链接」方式' }
+        : { kind: 'error', msg: '没能读到复制链接，请再点一次' };
+      return;
+    }
+
+    const res = await sendToBackground({ type: 'SEND', url });
+    if (res && res.ok) {
+      task.result = res.duplicate
+        ? { kind: 'info', msg: res.message || '刚刚已发送过，已跳过' }
+        : { kind: 'success', msg: '已发送到 Telegram ✓' };
+      return;
+    }
+    if (res && (res.code === 'NEED_SETUP' || res.code === 'NEED_CHAT')) {
+      task.result = { kind: 'warning', msg: (res.error || '请先完成设置') + ' · 点击打开设置页', openSettings: true };
+      return;
+    }
+    task.result = { kind: 'error', msg: '发送失败：' + ((res && res.error) || '未知错误') };
+  }
+
+  /** 展示任务结果（附队列剩余数量） */
+  function reportTaskResult(task) {
+    const r = task.result;
+    if (!r) return;
+    const remaining = sendQueue.length;
+    let text = r.msg;
+    if (remaining > 0 && r.kind === 'success') text += `（队列还剩 ${remaining} 个）`;
+    showToast(text, r.kind);
+    if (r.openSettings) bindToastClick();
   }
 
   /** 给「复制链接」绑定接管逻辑（每个 DOM 节点只绑一次） */
@@ -184,21 +271,9 @@ function showToast(message, kind, sticky) {
     if (btn.getAttribute(BOUND_ATTR) === '1') return true;
     btn.setAttribute(BOUND_ATTR, '1');
 
-    // capture 阶段监听：不阻止抖音原生复制，只在其后读取链接并发送
-    btn.addEventListener('click', async () => {
-      if (inFlight) {
-        showToast('正在发送中，请稍候…', 'pending', true);
-        return;
-      }
-      // 即时反馈：点击瞬间就出现过程态（旋转加载环），避免干等 Telegram 响应
-      showToast('已接管复制，正在获取分享链接…', 'pending', true);
-      const url = await waitCopiedLink();
-      if (!url) {
-        showToast('没能读到复制链接，请再点一次', 'error');
-        return;
-      }
-      showToast('已复制链接，正在发送到 Telegram…', 'pending', true);
-      await sendToBot(url);
+    // capture 阶段监听：不阻止抖音原生复制，只在其后读取链接并入队发送
+    btn.addEventListener('click', () => {
+      enqueueSend('copy', '已接管复制，正在获取分享链接…');
     }, true);
 
     return true;
@@ -206,15 +281,12 @@ function showToast(message, kind, sticky) {
 
   /* ---------------- 接管原生「分享」按钮：点分享图标 → 截获短链 → 自动发送 ---------------- */
 
-  // MAIN world 钩子截获的 web_shorten 真短链
-  let hookUrl = '';
-  let hookAt = 0;
+  // MAIN world 钩子：每截获一条 web_shorten 短链就放进事件池（带时间戳）
   window.addEventListener('message', (e) => {
     if (e.source !== window) return;
     const d = e.data;
     if (d && d.source === 'dy2tg-main' && d.type === 'SHORT_LINK' && d.url) {
-      hookUrl = d.url;
-      hookAt = Date.now();
+      linkEvents.push({ ts: Date.now(), url: d.url });
     }
   });
 
@@ -242,34 +314,9 @@ function showToast(message, kind, sticky) {
         if (!isBoxVisible(el)) continue;
         if (el.getAttribute(BOUND_ATTR) === 'share') continue;
         el.setAttribute(BOUND_ATTR, 'share');
-        el.addEventListener('click', async () => {
-          if (inFlight) {
-            showToast('正在发送中，请稍候…', 'pending', true);
-            return;
-          }
-          // 即时反馈；不阻止原生行为：分享面板照常打开可用
-          showToast('已接管分享，正在获取链接…', 'pending', true);
-          const t0 = Date.now();
-          let url = '';
-          while (Date.now() - t0 < 3500) {
-            if (hookAt > t0 && hookUrl) { url = hookUrl; break; }
-            await sleep(150);
-          }
-          if (!url) {
-            // 个别页面不请求 web_shorten：自动点面板里的「复制链接」兜底
-            await sleep(700);
-            const copyBtn = findCopyButton();
-            if (copyBtn) {
-              realClick(copyBtn);
-              url = await waitCopiedLink();
-            }
-          }
-          if (!url) {
-            showToast('没能获取分享链接，请改用「复制链接」方式', 'error');
-            return;
-          }
-          showToast('已获取链接，正在发送到 Telegram…', 'pending', true);
-          await sendToBot(url);
+        el.addEventListener('click', () => {
+          // 即时入队，不阻塞继续点其他视频的分享；原生分享面板照常打开可用
+          enqueueSend('share', '已接管分享，正在获取链接…');
         }, true);
       }
     }
