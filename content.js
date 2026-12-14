@@ -11,6 +11,19 @@
   const BOUND_ATTR = 'data-dy2tg-bound';
   let lastRun = 0;
 
+  /* ---------------- 诊断日志：写入扩展存储，弹窗「📋」按钮导出 ---------------- */
+  const LOG_KEY = 'dy2tg_logs';
+  async function dyLog(msg) {
+    try { console.debug('[dy2tg]', msg); } catch (_) { /* ignore */ }
+    try {
+      const o = await chrome.storage.local.get(LOG_KEY);
+      const arr = o[LOG_KEY] || [];
+      arr.push(new Date().toISOString().slice(11, 23) + ' ' + msg);
+      if (arr.length > 400) arr.splice(0, arr.length - 400);
+      await chrome.storage.local.set({ [LOG_KEY]: arr });
+    } catch (_) { /* ignore */ }
+  }
+
   /* ---------------- 发送队列：点击立即入队，后台串行逐个发送 ---------------- */
   const sendQueue = [];
   let workerRunning = false;
@@ -171,6 +184,7 @@ function showToast(message, kind, sticky) {
   function enqueueSend(mode, waitingMsg) {
     const task = { t0: Date.now(), mode, result: null };
     sendQueue.push(task);
+    dyLog(`入队 mode=${mode} 序位=${sendQueue.length} 池中事件=${linkEvents.length}`);
     if (sendQueue.length > 1) {
       showToast(waitingMsg + `（已加入队列，第 ${sendQueue.length} 个，发完前面自动发）`, 'pending', true);
     } else {
@@ -178,6 +192,26 @@ function showToast(message, kind, sticky) {
     }
     processQueue();
     return task;
+  }
+
+  /** 扫分享面板 DOM：输入框值 / 可见文本里的分享短链（面板缓存时不发网络请求） */
+  function findLinkInPanel() {
+    for (const el of document.querySelectorAll('input,textarea')) {
+      const v = String(el.value || '');
+      if (isValidShareUrl(v)) return cleanUrl(v);
+    }
+    try {
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      let n;
+      while ((n = walker.nextNode())) {
+        const t = (n.nodeValue || '').trim();
+        if (t.length < 200 && isValidShareUrl(t)) {
+          const r = n.parentElement.getBoundingClientRect();
+          if (r.width > 10 && r.height > 5) return cleanUrl(t);
+        }
+      }
+    } catch (_) { /* ignore */ }
+    return '';
   }
 
   /** 单一工人：串行处理队列，逐个获取链接并发送 */
@@ -211,6 +245,7 @@ function showToast(message, kind, sticky) {
     if (task.mode === 'share') {
       // 1) 先查事件池：排队期间钩子可能早已截获本任务的短链，不能漏
       url = takeLinkAfter(task.t0);
+      dyLog(`share任务起跑 池查询=${url || '无'}`);
       // 2) 池里还没有 → 等待。窗口从点击时刻起算 3.5s；若因排队起跑晚了，
       //    至少再给 2s 余量，兜住面板打开后才返回的 web_shorten 响应
       if (!url) {
@@ -221,33 +256,42 @@ function showToast(message, kind, sticky) {
           await sleep(150);
         }
       }
+      if (url) dyLog('钩子链路取到链接');
       if (!url) {
-        console.debug('[dy2tg] 钩子未截获短链，走「复制链接」兜底');
-        // 个别页面/缓存场景不请求 web_shorten：自动点面板里的「复制链接」兜底；
-        // 此时事件池里都是更早面板的旧事件，全部作废防串台
-        await sleep(500);
+        dyLog('钩子未截获，先扫分享面板 DOM（缓存场景面板直接显示短链且不发请求）');
+        await sleep(400);
+        url = findLinkInPanel();
+        if (url) dyLog('面板 DOM 读到链接: ' + url);
+      }
+      if (!url) {
+        // 最后兜底：合成点击「复制链接」再读剪贴板
+        dyLog('面板也没有，走合成点击「复制链接」兜底');
+        await sleep(300);
         const copyBtn = findCopyButton();
+        dyLog('兜底找到复制按钮=' + (copyBtn ? String(copyBtn.className).slice(0, 60) : '无'));
         if (copyBtn) {
           realClick(copyBtn);
           url = await waitCopiedLink();
+          dyLog('剪贴板兜底结果=' + (url || '失败'));
         }
         linkEvents.length = 0;
       }
     } else {
       // copy 模式：链接已在剪贴板
       url = await waitCopiedLink();
+      dyLog('copy任务剪贴板结果=' + (url || '失败'));
     }
 
     if (!url) {
-      console.debug('[dy2tg] 任务拿不到链接', task.mode, 't0=', task.t0);
       task.result = task.mode === 'share'
         ? { kind: 'error', msg: '没能获取分享链接，请改用「复制链接」方式' }
         : { kind: 'error', msg: '没能读到复制链接，请再点一次' };
       return;
     }
-    console.debug('[dy2tg] 开始发送', url);
+    dyLog('开始发送: ' + url);
 
     const res = await sendToBackground({ type: 'SEND', url });
+    dyLog('后台SEND响应: ' + JSON.stringify(res).slice(0, 200));
     if (res && res.ok) {
       task.result = res.duplicate
         ? { kind: 'info', msg: res.message || '刚刚已发送过，已跳过' }
@@ -294,7 +338,7 @@ function showToast(message, kind, sticky) {
     if (e.source !== window) return;
     const d = e.data;
     if (d && d.source === 'dy2tg-main' && d.type === 'SHORT_LINK' && d.url) {
-      console.debug('[dy2tg] 钩子截获短链', d.url);
+      dyLog('钩子截获短链: ' + d.url);
       linkEvents.push({ ts: Date.now(), url: d.url });
     }
   });
@@ -324,6 +368,7 @@ function showToast(message, kind, sticky) {
         // 外层容器与内层图标可能同时命中候选：祖先已绑定就跳过，防同一次点击重复入队
         if (el.closest('[' + BOUND_ATTR + '="share"]')) continue;
         el.setAttribute(BOUND_ATTR, 'share');
+        dyLog('绑定分享图标: ' + String(el.className).slice(0, 60) + ' e2e=' + (el.getAttribute('data-e2e') || ''));
         el.addEventListener('click', () => {
           // 即时入队，不阻塞继续点其他视频的分享；原生分享面板照常打开可用
           enqueueSend('share', '已接管分享，正在获取链接…');
