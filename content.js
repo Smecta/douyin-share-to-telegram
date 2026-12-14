@@ -23,15 +23,18 @@
       `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`;
   }
 
-  async function dyLog(msg) {
+  // 串行化写入，避免并发 get/set 互相覆盖丢日志
+  let logChain = Promise.resolve();
+  function dyLog(msg) {
     try { console.debug('[dy2tg]', msg); } catch (_) { /* ignore */ }
-    try {
+    logChain = logChain.then(async () => {
       const o = await chrome.storage.local.get(LOG_KEY);
       const arr = o[LOG_KEY] || [];
       arr.push(logStamp() + ' ' + msg);
       if (arr.length > LOG_MAX_COUNT) arr.splice(0, arr.length - LOG_MAX_COUNT);
       await chrome.storage.local.set({ [LOG_KEY]: arr });
-    } catch (_) { /* ignore */ }
+    }).catch(() => { /* ignore */ });
+    return logChain;
   }
 
   /** 清理过期日志：每次抖音页面加载内容脚本时执行一次（超过 24h 的丢弃） */
@@ -93,10 +96,10 @@
 
   function isValidShareUrl(text) {
     const url = cleanUrl(text);
-    if (!url) return false;
-    if (/^https?:\/\/[^/]*douyin\.com\/?(\?|$)/.test(url) &&
-        !/\/video\//.test(url) && !/v\.douyin\.com/.test(url)) return false;
-    return /douyin\.com|iesdouyin\.com/.test(url);
+    // 必须是真实的 http(s) 链接，且指向抖音分享内容——
+    // 防止「feedback@douyin.com」这类页脚文字被误判成链接
+    if (!/^https?:\/\//i.test(url)) return false;
+    return /v\.douyin\.com|iesdouyin\.com|douyin\.com\/(video|note|live)/i.test(url);
   }
 
   /** 定位分享弹窗里原生的「复制链接」按钮（可点击容器） */
@@ -191,8 +194,9 @@ function showToast(message, kind, sticky) {
   }
 
   /**
-   * 从事件池认领一条「晚于 ts」的短链（FIFO，保证与点击顺序一致）；
-   * 顺带丢弃 8 秒以上的陈旧事件，避免误认领旧面板的链接。
+   * 从事件池认领一条短链（FIFO，保证与点击顺序一致）。
+   * 允许比任务创建早 5 秒内的事件：委托修复前，点击可能发生在任务入队之前
+   * （绑定空窗期），钩子先截获、任务后创建。8 秒以上的陈旧事件直接丢弃。
    */
   function takeLinkAfter(ts) {
     const now = Date.now();
@@ -200,7 +204,7 @@ function showToast(message, kind, sticky) {
       if (now - linkEvents[i].ts > 8000) { linkEvents.splice(i, 1); }
     }
     for (let i = 0; i < linkEvents.length; i++) {
-      if (linkEvents[i].ts > ts) {
+      if (linkEvents[i].ts > ts - 5000) {
         return linkEvents.splice(i, 1)[0].url;
       }
     }
@@ -384,23 +388,28 @@ function showToast(message, kind, sticky) {
     return r.width > 10 && r.height > 10;
   }
 
-  /** 给所有可见的「分享」图标绑定接管逻辑（capture 阶段；每个 DOM 节点只绑一次） */
-  function bindShareButton() {
-    for (const s of SHARE_SELECTORS) {
-      let list;
-      try { list = document.querySelectorAll(s); } catch (_) { continue; }
-      for (const el of list) {
-        if (!isBoxVisible(el)) continue;
-        // 外层容器与内层图标可能同时命中候选：祖先已绑定就跳过，防同一次点击重复入队
-        if (el.closest('[' + BOUND_ATTR + '="share"]')) continue;
-        el.setAttribute(BOUND_ATTR, 'share');
-        dyLog('绑定分享图标: ' + String(el.className).slice(0, 60) + ' e2e=' + (el.getAttribute('data-e2e') || ''));
-        el.addEventListener('click', () => {
-          // 即时入队，不阻塞继续点其他视频的分享；原生分享面板照常打开可用
-          enqueueSend('share', '已接管分享，正在获取链接…');
-        }, true);
-      }
-    }
+  /**
+   * 分享图标接管：用 document 级事件委托（capture），不逐节点绑定——
+   * 抖音会频繁重渲染分享图标，逐节点绑定存在「重建后未重绑」的空窗，
+   * 用户点击会漏接管。委托在 document 上，重渲染无感知。
+   */
+  let shareDelegated = false;
+  function bindShareDelegation() {
+    if (shareDelegated) return;
+    shareDelegated = true;
+    const SEL = SHARE_SELECTORS.join(',');
+    document.addEventListener('click', (e) => {
+      try {
+        const t = e.target;
+        if (!(t instanceof Element)) return;
+        // 「复制链接」按钮由 copy 链路接管，避免同一动作入队两次
+        if (t.closest('[' + BOUND_ATTR + '="1"]')) return;
+        const anchor = t.closest(SEL);
+        if (!anchor || !isBoxVisible(anchor)) return;
+        dyLog('委托捕获分享点击: e2e=' + (anchor.getAttribute('data-e2e') || '?'));
+        enqueueSend('share', '已接管分享，正在获取链接…');
+      } catch (_) { /* ignore */ }
+    }, true);
   }
 
   /** 派发一套真实指针/鼠标事件序列，保证 React 合成事件能收到 */
@@ -422,7 +431,7 @@ function showToast(message, kind, sticky) {
     if (now - lastRun < 250) return;
     lastRun = now;
     bindCopyButton();
-    bindShareButton();
+    bindShareDelegation();
   }
 
   const observer = new MutationObserver(run);
