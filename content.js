@@ -11,16 +11,42 @@
   const BOUND_ATTR = 'data-dy2tg-bound';
   let lastRun = 0;
 
-  /* ---------------- 诊断日志：写入扩展存储，弹窗「📋」按钮导出 ---------------- */
+  /* ---------------- 诊断日志：默认记录，24h / 400 条自动清理 ---------------- */
   const LOG_KEY = 'dy2tg_logs';
+  const LOG_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+  const LOG_MAX_COUNT = 400;
+
+  function logStamp() {
+    const d = new Date();
+    const p = (n, l) => String(n).padStart(l || 2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ` +
+      `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}.${p(d.getMilliseconds(), 3)}`;
+  }
+
   async function dyLog(msg) {
     try { console.debug('[dy2tg]', msg); } catch (_) { /* ignore */ }
     try {
       const o = await chrome.storage.local.get(LOG_KEY);
       const arr = o[LOG_KEY] || [];
-      arr.push(new Date().toISOString().slice(11, 23) + ' ' + msg);
-      if (arr.length > 400) arr.splice(0, arr.length - 400);
+      arr.push(logStamp() + ' ' + msg);
+      if (arr.length > LOG_MAX_COUNT) arr.splice(0, arr.length - LOG_MAX_COUNT);
       await chrome.storage.local.set({ [LOG_KEY]: arr });
+    } catch (_) { /* ignore */ }
+  }
+
+  /** 清理过期日志：每次抖音页面加载内容脚本时执行一次（超过 24h 的丢弃） */
+  async function pruneLogs() {
+    try {
+      const o = await chrome.storage.local.get(LOG_KEY);
+      const arr = o[LOG_KEY] || [];
+      const cutoff = Date.now() - LOG_MAX_AGE_MS;
+      const kept = arr.filter((l) => {
+        const t = Date.parse(String(l).slice(0, 23).replace(' ', 'T'));
+        return !isNaN(t) && t >= cutoff;
+      });
+      if (kept.length !== arr.length) {
+        await chrome.storage.local.set({ [LOG_KEY]: kept });
+      }
     } catch (_) { /* ignore */ }
   }
 
@@ -404,4 +430,5 @@ function showToast(message, kind, sticky) {
   window.addEventListener('DOMContentLoaded', () => setTimeout(run, 500), { once: true });
   setTimeout(run, 800);
   setInterval(run, 1200);
+  pruneLogs();
 })();
