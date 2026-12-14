@@ -209,15 +209,21 @@ function showToast(message, kind, sticky) {
   async function runTask(task) {
     let url = '';
     if (task.mode === 'share') {
-      // 优先钩子短链（从点击时刻起的新事件，最多等 3.5s）
-      const deadline = task.t0 + 3500;
-      while (Date.now() < deadline) {
-        url = takeLinkAfter(task.t0);
-        if (url) break;
-        await sleep(150);
+      // 1) 先查事件池：排队期间钩子可能早已截获本任务的短链，不能漏
+      url = takeLinkAfter(task.t0);
+      // 2) 池里还没有 → 等待。窗口从点击时刻起算 3.5s；若因排队起跑晚了，
+      //    至少再给 2s 余量，兜住面板打开后才返回的 web_shorten 响应
+      if (!url) {
+        const deadline = Math.max(task.t0 + 3500, Date.now() + 2000);
+        while (Date.now() < deadline) {
+          url = takeLinkAfter(task.t0);
+          if (url) break;
+          await sleep(150);
+        }
       }
       if (!url) {
-        // 个别页面不请求 web_shorten：自动点面板里的「复制链接」兜底；
+        console.debug('[dy2tg] 钩子未截获短链，走「复制链接」兜底');
+        // 个别页面/缓存场景不请求 web_shorten：自动点面板里的「复制链接」兜底；
         // 此时事件池里都是更早面板的旧事件，全部作废防串台
         await sleep(500);
         const copyBtn = findCopyButton();
@@ -233,11 +239,13 @@ function showToast(message, kind, sticky) {
     }
 
     if (!url) {
+      console.debug('[dy2tg] 任务拿不到链接', task.mode, 't0=', task.t0);
       task.result = task.mode === 'share'
         ? { kind: 'error', msg: '没能获取分享链接，请改用「复制链接」方式' }
         : { kind: 'error', msg: '没能读到复制链接，请再点一次' };
       return;
     }
+    console.debug('[dy2tg] 开始发送', url);
 
     const res = await sendToBackground({ type: 'SEND', url });
     if (res && res.ok) {
@@ -286,6 +294,7 @@ function showToast(message, kind, sticky) {
     if (e.source !== window) return;
     const d = e.data;
     if (d && d.source === 'dy2tg-main' && d.type === 'SHORT_LINK' && d.url) {
+      console.debug('[dy2tg] 钩子截获短链', d.url);
       linkEvents.push({ ts: Date.now(), url: d.url });
     }
   });
@@ -312,7 +321,8 @@ function showToast(message, kind, sticky) {
       try { list = document.querySelectorAll(s); } catch (_) { continue; }
       for (const el of list) {
         if (!isBoxVisible(el)) continue;
-        if (el.getAttribute(BOUND_ATTR) === 'share') continue;
+        // 外层容器与内层图标可能同时命中候选：祖先已绑定就跳过，防同一次点击重复入队
+        if (el.closest('[' + BOUND_ATTR + '="share"]')) continue;
         el.setAttribute(BOUND_ATTR, 'share');
         el.addEventListener('click', () => {
           // 即时入队，不阻塞继续点其他视频的分享；原生分享面板照常打开可用
