@@ -1,0 +1,293 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+
+import { GlassButton } from '../components/liquid-glass'
+import { mountWebGLBackground, type AppTheme, type WebGLBackground } from './webgl-bg'
+
+/* ---------------- 扩展通信 ---------------- */
+export function send(type: string, payload: Record<string, unknown> = {}): Promise<any> {
+  return new Promise((resolve) => {
+    const api = (globalThis as any).chrome
+    if (!api?.runtime?.sendMessage) {
+      resolve({ ok: false, error: '扩展内部通信失败' })
+      return
+    }
+    api.runtime.sendMessage({ type, ...payload }, (res: any) => {
+      const lastError = api.runtime.lastError
+      if (lastError) {
+        resolve({ ok: false, error: '扩展内部通信失败：' + lastError.message })
+        return
+      }
+      resolve(res || { ok: false, error: '扩展无响应' })
+    })
+  })
+}
+
+/* ---------------- 主题（localStorage 与 popup 共用同一 key） ---------------- */
+const THEME_KEY = 'dy2tg-popup-theme'
+
+function readInitialTheme(): AppTheme {
+  try {
+    const saved = globalThis.localStorage?.getItem(THEME_KEY)
+    if (saved === 'light' || saved === 'dark') return saved
+  } catch {
+    /* 忽略 */
+  }
+  return globalThis.matchMedia?.('(prefers-color-scheme: dark)')?.matches ? 'dark' : 'light'
+}
+
+export function useTheme() {
+  const [theme, setTheme] = useState<AppTheme>(readInitialTheme)
+  const bgRef = useRef<WebGLBackground | null>(null)
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+  }, [theme])
+  useEffect(() => {
+    bgRef.current?.setTheme(theme)
+  }, [theme])
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next: AppTheme = prev === 'dark' ? 'light' : 'dark'
+      try {
+        globalThis.localStorage?.setItem(THEME_KEY, next)
+      } catch {
+        /* 忽略 */
+      }
+      return next
+    })
+  }, [])
+
+  return { theme, bgRef, toggleTheme }
+}
+
+/* ---------------- WebGL 光斑舞台 ---------------- */
+export function Stage({ theme, bgRef }: { theme: AppTheme; bgRef: React.MutableRefObject<WebGLBackground | null> }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const bg = mountWebGLBackground(canvas, theme)
+    bgRef.current = bg
+    return () => {
+      bg.dispose()
+      bgRef.current = null
+    }
+    // 仅挂载时创建一次，后续主题变化由 useTheme 的 effect 同步
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return (
+    <div className="lg-stage" aria-hidden="true">
+      <canvas ref={canvasRef} className="lg-stage-canvas" />
+      <div className="lg-stage-veil" />
+    </div>
+  )
+}
+
+/* ---------------- 图标 ---------------- */
+export const SunIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+  </svg>
+)
+
+export const MoonIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+  </svg>
+)
+
+export const GearIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="12" cy="12" r="3" />
+    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+  </svg>
+)
+
+export const LinkIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+  </svg>
+)
+
+export const CheckIcon = () => (
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M3 8.5 6.3 12 13 4.5" />
+  </svg>
+)
+
+export const XIcon = () => (
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+    <path d="M4 4l8 8M12 4l-8 8" />
+  </svg>
+)
+
+export const ChevronIcon = () => (
+  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="m6 3 5 5-5 5" />
+  </svg>
+)
+
+export function DyLogo() {
+  return (
+    <span className="lg-logo">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="currentColor"
+          d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.9 3.21-1.92.08-3.85-.6-5.23-1.94-1.36-1.32-2.1-3.18-2.05-5.08.05-1.9 1-3.72 2.43-4.9 1.45-1.2 3.42-1.75 5.28-1.53v4.13c-.57-.1-1.18-.06-1.72.16-.56.22-1.02.62-1.3 1.15-.3.55-.36 1.22-.18 1.81.19.6.62 1.1 1.18 1.37.57.28 1.25.32 1.85.12.6-.2 1.09-.65 1.34-1.22.24-.55.26-1.18.25-1.78V.02z"
+        />
+      </svg>
+    </span>
+  )
+}
+
+/* ---------------- 主题切换按钮 ---------------- */
+export function ThemeButton({ theme, onToggle }: { theme: AppTheme; onToggle: () => void }) {
+  const toDark = theme === 'light'
+  return (
+    <GlassButton
+      size="sm"
+      className="w-10 !px-0"
+      icon={toDark ? <MoonIcon /> : <SunIcon />}
+      aria-label={toDark ? '切换到深色主题' : '切换到浅色主题'}
+      title={toDark ? '切换到深色主题' : '切换到浅色主题'}
+      onClick={onToggle}
+    />
+  )
+}
+
+/* ---------------- 格式化 ---------------- */
+export function relativeTime(ts?: number) {
+  const diff = Date.now() - Number(ts || 0)
+  if (diff < 60_000) return '刚刚'
+  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}分钟前`
+  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}小时前`
+  if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)}天前`
+  return new Date(ts || 0).toLocaleDateString('zh-CN')
+}
+
+export function fmtTime(ts?: number) {
+  const d = new Date(Number(ts || 0))
+  if (isNaN(d.getTime())) return '-'
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+
+export function clockTime(ts?: number) {
+  const d = new Date(Number(ts || 0))
+  if (isNaN(d.getTime())) return ''
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+export function fmtSize(bytes?: number) {
+  const n = Number(bytes) || 0
+  if (n <= 0) return ''
+  if (n >= 1024 ** 3) return (n / 1024 ** 3).toFixed(2) + ' GB'
+  if (n >= 1024 ** 2) return (n / 1024 ** 2).toFixed(1) + ' MB'
+  return Math.max(1, Math.round(n / 1024)) + ' KB'
+}
+
+export function fmtDuration(ms?: number) {
+  const n = Number(ms) || 0
+  if (n <= 0) return ''
+  const sec = Math.round(n / 1000)
+  if (sec >= 60) return `${Math.floor(sec / 60)}分${sec % 60}秒`
+  return `${sec}秒`
+}
+
+export function qualityLabel(h: { quality?: string }) {
+  if (h.quality === 'original') return '原画'
+  if (h.quality === 'high') return '转码最高档'
+  return ''
+}
+
+export function parseSourceLabel(src?: string) {
+  const map: Record<string, string> = {
+    'play302:original': 'play302 真原画',
+    'fallback_api:original': 'fallback_api 原画档',
+    'jingxuan:transcoded': '精选页转码档',
+    bit_rate: 'detail 最高码率档',
+    play_addr: '默认播放地址',
+  }
+  return (src && map[src]) || ''
+}
+
+export type HistoryItem = {
+  id: string
+  title?: string
+  author?: string
+  desc?: string
+  cover?: string
+  url?: string
+  sourceUrl?: string
+  status?: string
+  ts?: number
+  chatTitle?: string
+  chatId?: string
+  error?: string
+  mediaType?: string
+  quality?: string
+  parseSize?: number
+  parseDuration?: number
+  parseStatus?: string
+  parseNote?: string
+  parseSource?: string
+  parseAwemeId?: string
+  mediaUrl?: string
+  images?: string[]
+  livePhotos?: { image: string; video?: string }[]
+  sentTitle?: string
+}
+
+export function parseChips(h: HistoryItem) {
+  const chips = [h.mediaType, qualityLabel(h), fmtSize(h.parseSize), fmtDuration(h.parseDuration)]
+    .filter(Boolean)
+  return chips.join(' · ')
+}
+
+export function recordCover(h: HistoryItem) {
+  if (/^https?:\/\//i.test(h.cover || '')) return h.cover!
+  if (Array.isArray(h.images) && h.images[0]) return h.images[0]
+  if (Array.isArray(h.livePhotos) && h.livePhotos[0]?.image) return h.livePhotos[0].image
+  return ''
+}
+
+/** 该记录是否带可播放的媒体直链（仅用于预览，不发送） */
+export function playableUrl(h: HistoryItem) {
+  const m = String(h.mediaUrl || '')
+  if (/^https?:\/\//i.test(m)) return m
+  const u = String(h.url || '')
+  if (!/^https?:\/\//i.test(u)) return ''
+  if (h.parseStatus === 'parsed' && /(douyinvod|zjcdn|bdydns|pkoplink|bytecdn|amemv)\.[a-z.]+\//i.test(u)) return u
+  return ''
+}
+
+export const EVERSOURCE_ENDPOINT = 'https://eversource.chchengeng.workers.dev'
+
+/** 通用页面外框：WebGL 舞台 + 内容 + 右上主题按钮 */
+export function PageShell({
+  theme,
+  bgRef,
+  onToggleTheme,
+  children,
+  wide,
+}: {
+  theme: AppTheme
+  bgRef: React.MutableRefObject<WebGLBackground | null>
+  onToggleTheme: () => void
+  children: ReactNode
+  wide?: boolean
+}) {
+  return (
+    <div className={`lg-root lg-page${wide ? ' lg-page-wide' : ''}`}>
+      <Stage theme={theme} bgRef={bgRef} />
+      <div className="lg-page-topbar">
+        <ThemeButton theme={theme} onToggle={onToggleTheme} />
+      </div>
+      <div className="lg-page-scroll">{children}</div>
+    </div>
+  )
+}

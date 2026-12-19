@@ -1,6 +1,6 @@
 # google插件抖音分享telegram
 
-> 非官方 Chrome 扩展（Manifest V3，当前版本 **v2.7.4**）：在抖音网页端点「分享」或「复制链接」，自动把分享链接发送到你自己的 Telegram Bot / 群聊。Bot Token 仅保存在浏览器本地，不上传任何数据。
+> 非官方 Chrome 扩展（Manifest V3，当前版本 **v3.0.0**）：在抖音网页端点「分享」或「复制链接」，自动把分享链接发送到你自己的 Telegram Bot / 群聊。Bot Token 仅保存在浏览器本地，不上传任何数据。
 
 ## 功能
 
@@ -13,7 +13,8 @@
 - **媒体预览与下载**：详情卡可预览视频（xgplayer v3 西瓜播放器）、查看图集网格 / 实况网格，并支持下载视频 / 逐张图片 / 实况（图 + 视频）到浏览器下载目录的「抖音分享」文件夹
 - **历史看板**：统计（总数 / 成功 / 失败 / 成功率）、搜索、状态筛选、详情展开、复制链接 / 打开原链接、失败一键重试、单条删除 / 清空，最多保留 300 条
 - 首次连接向导：创建 Bot → 验证 Token → 从最近聊天里选择目标；首次安装自动打开设置页
-- 深色 / 浅色主题跟随系统，WebGL 流动光斑背景
+- **三个界面全部使用真实 Liquid Glass 组件**：弹窗 / 设置页 / 历史页（含详情卡）均直接引入 [bilalgursen/liquid-glass](https://github.com/bilalgursen/liquid-glass) 的 GlassCard / GlassButton / GlassTabs / GlassButtonGroup 等组件，彩色舞台上的折射玻璃与透镜分段控件
+- 深色 / 浅色主题：**三个界面主题一致**，默认跟随系统，右上角均有太阳 / 月亮按钮可手动切换（选择会记住并跨页面共享）；背景是原生 WebGL 着色器绘制的缓慢流动品牌光斑（粉 / 紫 / 青），玻璃会实时折射这层动态画面并随主题同步换色
 - 诊断日志默认记录在本地（`dy2tg_logs`，24 小时 / 400 条自动清理），便于排查取链问题
 
 > 所有数据（`chrome.storage.local`）只存在本机，卸载扩展即全部清除。
@@ -28,6 +29,25 @@
 6. 建议把扩展图标固定到工具栏
 
 > 修改代码或更新版本后，回到扩展页点该卡片上的「重新加载」即可生效；随后**刷新抖音页面**，让新内容脚本接管。
+
+### 修改界面样式时
+
+**弹窗 / 设置页 / 历史页（含详情）三个界面全部改为 React + 真实 [liquid-glass](https://github.com/bilalgursen/liquid-glass) 组件**，共享同一套 WebGL 光斑背景与主题切换。`liquid-glass/components/liquid-glass/` 是上游源码，按原样复制，不要直接改；改自己的布局在 `liquid-glass/src/`：
+
+- `popup.tsx` / `options.tsx` / `history.tsx`：三个界面
+- `shared.tsx`：扩展通信、主题、WebGL 舞台、格式化与图标
+- `pages.css`：设置页 / 历史页（含详情卡）布局
+
+重新构建（一次产出三个目录）：
+
+```sh
+cd liquid-glass
+pnpm install
+pnpm build
+# 产物：dist-popup/popup.js · dist-options/options.js · dist-history/history.js
+```
+
+构建产物随仓库提交，普通用户无需 Node 环境。历史页仍本地加载 `lib/xgplayer.min.js`（西瓜播放器 v3），`history.html` 会先引它再引 React 产物。
 
 ## @BotFather 配置（首次使用必读）
 
@@ -96,11 +116,13 @@ douyin-share-to-telegram/
 ├── background.js          # Service Worker：消息路由、EverSource 解析、Telegram 发送、历史写入、媒体下载
 ├── content.js / content.css  # 抖音页面（ISOLATED）：取链、分享/复制接管、串行队列、toast
 ├── inject-main.js         # 抖音页面（MAIN，document_start）：fetch/XHR 钩子截获 web_shorten 短链
-├── app.js / app.css       # 弹窗与设置页 UI（连接向导、最近发送）
-├── history.js / history.html  # 发送历史看板（统计/搜索/筛选/详情/预览/下载）
-├── bg.js                  # three.js WebGL 背景
+├── liquid-glass/          # 直接引入的 liquid-glass 组件源码 + 三个界面的 React 应用
+│   ├── components/liquid-glass/  # 上游组件，按原样复制，未改写
+│   ├── src/               # popup.tsx / options.tsx / history.tsx + shared.tsx + webgl-bg.ts + pages.css
+│   └── dist-popup/ dist-options/ dist-history/  # 已提交的构建产物，三个 HTML 各自加载
+├── popup.html / options.html / history.html  # 三个界面入口（history 另加载 xgplayer）
+├── app.js / app.css / bg.js / lib/theme.js / history.js  # 旧版界面遗留文件（已不再被页面引用）
 ├── make_icons.py          # 扩展图标生成脚本
-├── options.html / popup.html
 ├── icon16/48/128.png      # 扩展图标
 └── lib/
     ├── store.js           # 本地存储（配置 / 历史 / 日志）

@@ -48,7 +48,9 @@
   };
 
   var mql = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-  var mode = (mql && mql.matches) ? 'dark' : 'light';
+  // 主题由 lib/theme.js 统一驱动：优先读已写入的 data-theme，否则跟随系统。
+  var initialTheme = document.documentElement.dataset.theme || ((mql && mql.matches) ? 'dark' : 'light');
+  var mode = initialTheme === 'dark' ? 'dark' : 'light';
   var pal = PALETTES[mode];
 
   var uniforms = {
@@ -169,16 +171,13 @@
     }
   }
 
-  function onThemeChange() {
-    var next = (mql && mql.matches) ? 'dark' : 'light';
+  // 供 lib/theme.js 在用户手动切换时调用；系统主题变化也由 theme.js 统一处理。
+  window.__dySetTheme = function (name) {
+    var next = name === 'dark' ? 'dark' : 'light';
     if (next === mode) return;
     mode = next;
     applyPalette(mode, true);
-  }
-  if (mql) {
-    if (mql.addEventListener) mql.addEventListener('change', onThemeChange);
-    else if (mql.addListener) mql.addListener(onThemeChange);
-  }
+  };
 
   var raf = 0;
   function frame() {

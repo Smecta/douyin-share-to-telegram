@@ -13,3 +13,6 @@ Thumbs.db
 # Python
 __pycache__/
 *.pyc
+
+# 构建依赖（liquid-glass 的 dist-popup 产物需要随扩展一起提交）
+node_modules/
