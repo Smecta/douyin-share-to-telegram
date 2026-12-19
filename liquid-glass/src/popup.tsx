@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 
 import {
   GlassButton,
@@ -8,19 +8,21 @@ import {
   GlassCard,
   GlassTabs,
 } from '../components/liquid-glass'
-import { mountWebGLBackground, type AppTheme, type WebGLBackground } from './webgl-bg'
-
-type HistoryItem = {
-  id: string
-  title?: string
-  author?: string
-  cover?: string
-  url?: string
-  status?: string
-  ts?: number
-  mediaType?: string
-  quality?: string
-}
+import {
+  ChevronIcon,
+  DyLogo,
+  GearIcon,
+  LinkIcon,
+  Stage,
+  ThemeButton,
+  openHistory,
+  relativeTime,
+  send,
+  useConfirm,
+  useTheme,
+  type AppTheme,
+  type HistoryItem,
+} from './shared'
 
 type BotState = {
   connected?: boolean
@@ -39,115 +41,10 @@ const TABS = [
 
 type Filter = (typeof TABS)[number]['value']
 
-function send(type: string, payload: Record<string, unknown> = {}): Promise<any> {
-  return new Promise((resolve) => {
-    const api = (globalThis as any).chrome
-    if (!api?.runtime?.sendMessage) {
-      resolve({ ok: false, error: '扩展内部通信失败' })
-      return
-    }
-    api.runtime.sendMessage({ type, ...payload }, (res: any) => {
-      const lastError = api.runtime.lastError
-      if (lastError) {
-        resolve({ ok: false, error: '扩展内部通信失败：' + lastError.message })
-        return
-      }
-      resolve(res || { ok: false, error: '扩展无响应' })
-    })
-  })
-}
-
-function openHistory(id?: string) {
-  const api = (globalThis as any).chrome
-  if (!api?.runtime?.getURL || !api?.tabs?.create) return
-  const base = api.runtime.getURL('history.html')
-  api.tabs.create({ url: id ? `${base}?focus=${encodeURIComponent(id)}` : base })
-}
-
-function relativeTime(ts?: number) {
-  const diff = Date.now() - Number(ts || 0)
-  if (diff < 60_000) return '刚刚'
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}分钟前`
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}小时前`
-  if (diff < 7 * 86_400_000) return `${Math.floor(diff / 86_400_000)}天前`
-  return new Date(ts || 0).toLocaleDateString('zh-CN')
-}
-
 function qualityText(h: HistoryItem) {
   return [h.mediaType, h.quality === 'original' ? '原画' : h.quality === 'high' ? '转码最高档' : '']
     .filter(Boolean)
     .join(' · ')
-}
-
-const GearIcon = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="3" />
-    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-  </svg>
-)
-
-const LinkIcon = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" stroke-linejoin="round">
-    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-  </svg>
-)
-
-const ChevronIcon = (
-  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="m6 3 5 5-5 5" />
-  </svg>
-)
-
-const SunIcon = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="4" />
-    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-  </svg>
-)
-
-const MoonIcon = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-  </svg>
-)
-
-function DyLogo() {
-  return (
-    <span className="lg-logo">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          fill="currentColor"
-          d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.9 3.21-1.92.08-3.85-.6-5.23-1.94-1.36-1.32-2.1-3.18-2.05-5.08.05-1.9 1-3.72 2.43-4.9 1.45-1.2 3.42-1.75 5.28-1.53v4.13c-.57-.1-1.18-.06-1.72.16-.56.22-1.02.62-1.3 1.15-.3.55-.36 1.22-.18 1.81.19.6.62 1.1 1.18 1.37.57.28 1.25.32 1.85.12.6-.2 1.09-.65 1.34-1.22.24-.55.26-1.18.25-1.78V.02z"
-        />
-      </svg>
-    </span>
-  )
-}
-
-function Stage({ theme, bgRef }: { theme: AppTheme; bgRef: React.MutableRefObject<WebGLBackground | null> }) {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const bg = mountWebGLBackground(canvas, theme)
-    bgRef.current = bg
-    return () => {
-      bg.dispose()
-      bgRef.current = null
-    }
-    // 只在挂载时创建一次 WebGL 上下文；主题变化通过 bgRef 单独同步
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-  useEffect(() => {
-    bgRef.current?.setTheme(theme)
-  }, [theme, bgRef])
-  return (
-    <div className="lg-stage" aria-hidden="true">
-      <canvas ref={canvasRef} className="lg-stage-canvas" />
-      <div className="lg-stage-veil" />
-    </div>
-  )
 }
 
 function Header({
@@ -161,7 +58,6 @@ function Header({
   theme: AppTheme
   onToggleTheme: () => void
 }) {
-  const toDark = theme === 'light'
   return (
     <header className="lg-header">
       <div className="lg-brand">
@@ -173,18 +69,11 @@ function Header({
         </div>
       </div>
       <div className="lg-header-actions">
+        <ThemeButton theme={theme} onToggle={onToggleTheme} />
         <GlassButton
           size="sm"
           className="w-10 !px-0"
-          icon={toDark ? MoonIcon : SunIcon}
-          aria-label={toDark ? '切换到深色主题' : '切换到浅色主题'}
-          title={toDark ? '切换到深色主题' : '切换到浅色主题'}
-          onClick={onToggleTheme}
-        />
-        <GlassButton
-          size="sm"
-          className="w-10 !px-0"
-          icon={GearIcon}
+          icon={<GearIcon />}
           aria-label="设置"
           title="设置"
           onClick={() => void send('OPEN_SETTINGS')}
@@ -230,7 +119,7 @@ function Hero({ item }: { item: HistoryItem }) {
           <div className="lg-hero-bottom">
             <span className="lg-pills">{quality ? <span className="lg-pill">{quality}</span> : null}</span>
             <span className="lg-open">
-              查看详情 {ChevronIcon}
+              查看详情 <ChevronIcon />
             </span>
           </div>
         </div>
@@ -286,7 +175,7 @@ function EmptyState({ connected, filter }: { connected: boolean; filter: Filter 
   return (
     <GlassCard className="lg-empty">
       <div className="lg-empty-inner">
-        <div className="lg-empty-icon">{LinkIcon}</div>
+        <div className="lg-empty-icon"><LinkIcon /></div>
         <div className="lg-empty-title">{title}</div>
         <div className="lg-empty-sub">{sub}</div>
         {cta ? (
@@ -308,43 +197,14 @@ function EmptyState({ connected, filter }: { connected: boolean; filter: Filter 
   )
 }
 
-const THEME_KEY = 'dy2tg-popup-theme'
-
-function initialTheme(): AppTheme {
-  try {
-    const saved = globalThis.localStorage?.getItem(THEME_KEY)
-    if (saved === 'light' || saved === 'dark') return saved
-  } catch {
-    /* localStorage 不可用时回退到系统主题 */
-  }
-  return globalThis.matchMedia?.('(prefers-color-scheme: dark)')?.matches ? 'dark' : 'light'
-}
-
 export default function Popup() {
   const [state, setState] = useState<BotState | null>(null)
   const [history, setHistory] = useState<HistoryItem[]>([])
   const [historyCount, setHistoryCount] = useState(0)
   const [filter, setFilter] = useState<Filter>('all')
   const [loaded, setLoaded] = useState(false)
-  const [theme, setTheme] = useState<AppTheme>(initialTheme)
-  const bgRef = useRef<WebGLBackground | null>(null)
-
-  // 主题落到 <html data-theme>，CSS 变量随之切换；手动选择会持久化。
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme
-  }, [theme])
-
-  function toggleTheme() {
-    setTheme((prev) => {
-      const next: AppTheme = prev === 'dark' ? 'light' : 'dark'
-      try {
-        globalThis.localStorage?.setItem(THEME_KEY, next)
-      } catch {
-        /* 忽略持久化失败 */
-      }
-      return next
-    })
-  }
+  const { theme, bgRef, toggleTheme } = useTheme()
+  const { ask, node: confirmNode } = useConfirm()
 
   async function load() {
     const res: StateResult = await send('GET_STATE')
@@ -373,13 +233,20 @@ export default function Popup() {
   const connected = !!state?.connected
   const total = Math.max(historyCount, history.length)
 
-  async function clearHistory() {
-    if (!globalThis.confirm?.('确定清空全部分享记录？此操作不可恢复。')) return
-    const res = await send('CLEAR_HISTORY')
-    if (res?.ok) {
-      setHistory([])
-      setHistoryCount(0)
-    }
+  function clearHistory() {
+    ask({
+      title: '清空全部分享记录？',
+      description: '此操作不可恢复。',
+      confirmLabel: '清空',
+      destructive: true,
+      onConfirm: async () => {
+        const res = await send('CLEAR_HISTORY')
+        if (res?.ok) {
+          setHistory([])
+          setHistoryCount(0)
+        }
+      },
+    })
   }
 
   let body: ReactNode
@@ -430,11 +297,12 @@ export default function Popup() {
           />
         ) : null}
         <div className="lg-scroll">{body}</div>
+        {confirmNode}
         <footer className="lg-dock">
           <GlassButtonGroup aria-label="历史操作" size="md">
             <GlassButtonGroupItem onClick={() => openHistory()}>查看全部</GlassButtonGroupItem>
             <GlassButtonGroupSeparator />
-            <GlassButtonGroupItem onClick={() => void clearHistory()} disabled={!total}>
+            <GlassButtonGroupItem onClick={clearHistory} disabled={!total}>
               清空
             </GlassButtonGroupItem>
           </GlassButtonGroup>

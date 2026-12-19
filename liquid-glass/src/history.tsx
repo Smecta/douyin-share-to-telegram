@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { GlassButton, GlassCard } from '../components/liquid-glass'
+import { GlassButton, GlassCard, GlassTabs } from '../components/liquid-glass'
+import { GlassInput } from '../components/liquid-glass/glass-input'
 import {
   CheckIcon,
   ChevronIcon,
@@ -16,7 +17,9 @@ import {
   playableUrl,
   recordCover,
   relativeTime,
+  SearchIcon,
   send,
+  useConfirm,
   useTheme,
   XIcon,
   type HistoryItem,
@@ -33,6 +36,7 @@ type Filter = (typeof FILTERS)[number]['value']
 
 export default function History() {
   const { theme, bgRef, toggleTheme } = useTheme()
+  const { ask, node: confirmNode } = useConfirm()
   const [all, setAll] = useState<HistoryItem[]>([])
   const [stats, setStats] = useState<Stats>({ total: 0, success: 0, failed: 0 })
   const [keyword, setKeyword] = useState('')
@@ -87,15 +91,22 @@ export default function History() {
     globalThis.close?.()
   }
 
-  async function clearAll() {
-    if (!globalThis.confirm?.('确定清空全部发送历史？此操作不可恢复。')) return
-    const res = await send('CLEAR_HISTORY')
-    if (res.ok) {
-      setAll([])
-      setExpandedId(null)
-      setVisible(20)
-      setStats({ total: 0, success: 0, failed: 0 })
-    }
+  function clearAll() {
+    ask({
+      title: '清空全部发送历史？',
+      description: '此操作不可恢复。',
+      confirmLabel: '清空',
+      destructive: true,
+      onConfirm: async () => {
+        const res = await send('CLEAR_HISTORY')
+        if (res.ok) {
+          setAll([])
+          setExpandedId(null)
+          setVisible(20)
+          setStats({ total: 0, success: 0, failed: 0 })
+        }
+      },
+    })
   }
 
   return (
@@ -120,24 +131,26 @@ export default function History() {
 
       <GlassCard className="lg-panel">
         <div className="lg-toolbar">
-          <input
-            className="lg-field"
-            type="text"
+          <GlassInput
+            aria-label="搜索历史"
+            className="lg-full-input"
+            start={<SearchIcon />}
             placeholder="搜索标题、作者、链接、聊天或错误…"
             value={keyword}
             onChange={(e) => { setKeyword(e.target.value); setVisible(20) }}
           />
           <div className="lg-filter-row">
-            {FILTERS.map((f) => (
-              <button
-                key={f.value}
-                className={`lg-filter ${filter === f.value ? 'active' : ''}`}
-                onClick={() => { setFilter(f.value); setVisible(20) }}
-              >
-                {f.label}
-              </button>
-            ))}
-            <button className="lg-link danger" disabled={!all.length} onClick={clearAll}>清空全部</button>
+            <GlassTabs
+              aria-label="状态筛选"
+              size="sm"
+              className="lg-tabs"
+              options={FILTERS.map((f) => ({ value: f.value, label: f.label }))}
+              value={filter}
+              onValueChange={(next) => { if (next) { setFilter(next as Filter); setVisible(20) } }}
+            />
+            <GlassButton size="sm" material="tinted" className="lg-danger" disabled={!all.length} onClick={clearAll}>
+              清空全部
+            </GlassButton>
           </div>
         </div>
 
@@ -179,6 +192,7 @@ export default function History() {
           </>
         )}
       </GlassCard>
+      {confirmNode}
     </PageShell>
   )
 }
@@ -276,11 +290,19 @@ function Detail({
     notify(res.error || '重试失败', 'error')
   }
 
-  async function del() {
-    if (!globalThis.confirm?.('确定删除这条记录？')) return
-    const res = await send('DELETE_HISTORY_ITEM', { id: item.id })
-    if (res.ok) onDeleted(res.removed || 0)
-    else notify(res.error || '删除失败', 'error')
+  const { ask, node: confirmNode } = useConfirm()
+
+  function del() {
+    ask({
+      title: '删除这条记录？',
+      confirmLabel: '删除',
+      destructive: true,
+      onConfirm: async () => {
+        const res = await send('DELETE_HISTORY_ITEM', { id: item.id })
+        if (res.ok) onDeleted(res.removed || 0)
+        else notify(res.error || '删除失败', 'error')
+      },
+    })
   }
 
   const playerUrl = liveIndex !== null
@@ -292,7 +314,7 @@ function Detail({
       <div className={`lg-dc-status ${ok ? 'ok' : 'bad'}`}>
         <span className="lg-dc-dot">{ok ? <CheckIcon /> : <XIcon />}</span>
         <b>{ok ? `已发送到「${item.chatTitle || '未记录聊天'}」` : '发送失败'}</b>
-        {!ok ? <button className="lg-mini-btn" onClick={retry} disabled={!!busy}>🔄 重试</button> : null}
+        {!ok ? <GlassButton size="sm" material="tinted" onClick={retry} disabled={!!busy}>重试</GlassButton> : null}
         <span className="lg-dc-time">{fmtTime(item.ts)}</span>
       </div>
       {!ok ? <div className="lg-msg error">{item.error || '未能送达，请检查网络后重试'}</div> : null}
@@ -407,6 +429,7 @@ function Detail({
         <GlassButton material="tinted" className="lg-danger" onClick={del}>✕ 删除记录</GlassButton>
       </div>
       {msg.text ? <div className={`lg-msg ${msg.kind}`}>{msg.text}</div> : null}
+      {confirmNode}
     </div>
   )
 }

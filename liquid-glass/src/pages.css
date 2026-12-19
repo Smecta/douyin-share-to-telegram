@@ -74,7 +74,7 @@ body[data-view='history'] .lg-stage {
 }
 .lg-page-title { flex: 1 1 auto; min-width: 0; }
 .lg-status-pill {
-  flex: 0 0 auto; margin-right: 52px;
+  flex: 0 0 auto;
   font-size: 11px; font-weight: 700; padding: 5px 11px; border-radius: 999px;
   background: var(--well); color: var(--muted-foreground);
 }
@@ -132,21 +132,8 @@ code {
 }
 
 /* 输入与操作 */
-.lg-field {
-  width: 100%;
-  height: 42px;
-  padding: 0 14px;
-  border-radius: 14px;
-  border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--background) 82%, transparent);
-  color: var(--foreground);
-  font: inherit;
-  font-size: 14px;
-  outline: none;
-  transition: border-color .15s, box-shadow .15s;
-}
-.lg-field:focus { border-color: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent); }
-.lg-field::placeholder { color: var(--muted-foreground); }
+/* GlassInput 撑满面板宽度 */
+.lg-full-input { width: 100%; }
 .lg-full { width: 100%; margin-top: 14px; }
 .lg-actions { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
 .lg-actions > * { flex: 1 1 auto; }
@@ -187,9 +174,6 @@ code {
 .lg-kv > span { color: var(--muted-foreground); }
 .lg-kv > b { font-weight: 600; text-align: right; }
 .lg-kv code { word-break: break-all; }
-.lg-link { background: none; border: 0; padding: 0; color: var(--brand); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
-.lg-link.danger { color: #ff453a; }
-.lg-link:disabled { opacity: .4; cursor: not-allowed; }
 
 /* 最近记录（设置页） */
 .lg-rec-list { display: grid; gap: 8px; }
@@ -213,15 +197,11 @@ code {
 .lg-stats b.bad { color: #ff453a; }
 .lg-stats span { font-size: 11px; color: var(--muted-foreground); }
 
-/* 工具栏 / 筛选 */
+/* 工具栏 / 筛选（筛选用 GlassTabs 透镜分段，与弹窗一致） */
 .lg-toolbar { display: grid; gap: 12px; }
-.lg-filter-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.lg-filter {
-  padding: 6px 14px; border-radius: 999px; cursor: pointer; font: inherit; font-size: 12px; font-weight: 600;
-  border: 1px solid var(--border); background: var(--well); color: var(--muted-foreground);
-}
-.lg-filter.active { background: var(--brand); color: #fff; border-color: transparent; }
-.lg-filter-row .lg-link { margin-left: auto; }
+.lg-filter-row { display: flex; align-items: center; gap: 10px; }
+.lg-filter-row .lg-tabs { width: auto; flex: 1 1 auto; justify-content: flex-start; }
+.lg-filter-row .lg-danger { flex: 0 0 auto; }
 
 /* 空状态 */
 .lg-empty-state { display: grid; place-items: center; text-align: center; padding: 48px 16px; }
@@ -257,7 +237,6 @@ code {
 .lg-dc-status.ok .lg-dc-dot { color: #30d158; }
 .lg-dc-status.bad .lg-dc-dot { color: #ff453a; }
 .lg-dc-time { margin-left: auto; font-size: 11px; color: var(--muted-foreground); }
-.lg-mini-btn { margin-left: auto; padding: 4px 10px; border-radius: 999px; border: 0; cursor: pointer; font: inherit; font-size: 11px; font-weight: 700; background: var(--brand); color: #fff; }
 
 .lg-dc-head { display: flex; gap: 14px; padding: 14px 0; }
 .lg-dc-cover { position: relative; width: 132px; height: 176px; flex: 0 0 132px; border-radius: 16px; overflow: hidden; background: var(--well); }

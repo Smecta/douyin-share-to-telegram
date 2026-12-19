@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { GlassButton } from '../components/liquid-glass'
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from '../components/liquid-glass/glass-dialog'
 import { mountWebGLBackground, type AppTheme, type WebGLBackground } from './webgl-bg'
+
+export type { AppTheme, WebGLBackground } from './webgl-bg'
 
 /* ---------------- 扩展通信 ---------------- */
 export function send(type: string, payload: Record<string, unknown> = {}): Promise<any> {
@@ -20,6 +30,14 @@ export function send(type: string, payload: Record<string, unknown> = {}): Promi
       resolve(res || { ok: false, error: '扩展无响应' })
     })
   })
+}
+
+/** 在新标签页打开历史页（可带 focus 定位到某条记录） */
+export function openHistory(id?: string) {
+  const api = (globalThis as any).chrome
+  if (!api?.runtime?.getURL || !api?.tabs?.create) return
+  const base = api.runtime.getURL('history.html')
+  api.tabs.create({ url: id ? `${base}?focus=${encodeURIComponent(id)}` : base })
 }
 
 /* ---------------- 主题（localStorage 与 popup 共用同一 key） ---------------- */
@@ -127,6 +145,13 @@ export const XIcon = () => (
 export const ChevronIcon = () => (
   <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <path d="m6 3 5 5-5 5" />
+  </svg>
+)
+
+export const SearchIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+    <circle cx="11" cy="11" r="7" />
+    <path d="m20 20-3.5-3.5" />
   </svg>
 )
 
@@ -266,6 +291,45 @@ export function playableUrl(h: HistoryItem) {
 }
 
 export const EVERSOURCE_ENDPOINT = 'https://eversource.chchengeng.workers.dev'
+
+/* ---------------- 玻璃确认对话框（替换原生 confirm） ---------------- */
+export type ConfirmRequest = {
+  title: string
+  description?: string
+  confirmLabel?: string
+  cancelLabel?: string
+  /** 确认按钮用 iOS 风格红字（删除 / 清空等破坏性操作） */
+  destructive?: boolean
+  onConfirm: () => void
+}
+
+/**
+ * 把 `window.confirm` 换成 liquid-glass 玻璃确认对话框。
+ * `ask(request)` 打开对话框；把返回的 `node` 渲染在页面根部即可。
+ */
+export function useConfirm() {
+  const [req, setReq] = useState<ConfirmRequest | null>(null)
+  const ask = useCallback((r: ConfirmRequest) => setReq(r), [])
+  const node = (
+    <GlassDialog alert open={!!req} onOpenChange={(open: boolean) => { if (!open) setReq(null) }}>
+      <GlassDialogContent>
+        <GlassDialogTitle>{req?.title}</GlassDialogTitle>
+        {req?.description ? <GlassDialogDescription>{req.description}</GlassDialogDescription> : null}
+        <GlassDialogFooter>
+          <GlassDialogClose variant="quiet">{req?.cancelLabel || '取消'}</GlassDialogClose>
+          <GlassDialogClose
+            variant={req?.destructive ? 'destructive' : 'solid'}
+            value="confirm"
+            onClick={() => req?.onConfirm()}
+          >
+            {req?.confirmLabel || '确定'}
+          </GlassDialogClose>
+        </GlassDialogFooter>
+      </GlassDialogContent>
+    </GlassDialog>
+  )
+  return { ask, node }
+}
 
 /** 通用页面外框：WebGL 舞台 + 内容 + 右上主题按钮 */
 export function PageShell({

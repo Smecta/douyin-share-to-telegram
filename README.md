@@ -1,6 +1,6 @@
 # 抖音分享到 Telegram（Chrome 扩展）
 
-> 非官方 Chrome 扩展（Manifest V3，当前版本 **v3.0.0**）：在抖音网页端点「分享」或「复制链接」，自动把分享链接发送到你自己的 Telegram Bot / 群聊，并用 EverSource 解析结果增强本地历史展示。Bot Token 仅保存在浏览器本地，不上传任何数据。
+> 非官方 Chrome 扩展（Manifest V3，当前版本 **v3.0.1**）：在抖音网页端点「分享」或「复制链接」，自动把分享链接发送到你自己的 Telegram Bot / 群聊，并用 EverSource 解析结果增强本地历史展示。Bot Token 仅保存在浏览器本地，不上传任何数据。
 
 ## 新版（v3.0.0）变化
 
@@ -28,7 +28,7 @@
 本项目与 [bilalgursen/liquid-glass](https://github.com/bilalgursen/liquid-glass) 是**源码级深度绑定**，不是照抄样式：
 
 - **组件按原样引入（vendored）**：上游 `components/liquid-glass/` 目录连同玻璃折射运行时（`physics` / `refractionMap` / `runtime` / `draw` / `dom-snapshot` 等引擎文件）整体复制进仓库，**不改写组件内部实现**，并保留上游 `LICENSE`；升级上游只需整体替换该目录后重新构建
-- **真实使用上游组件**：三个界面的卡片、按钮、透镜分段、胶囊按钮组、徽章分别来自 `GlassCard` / `GlassButton` / `GlassTabs` / `GlassButtonGroup` / `GlassBadge` 等组件，由组件内部的 `GlassLayer` 渲染真实折射，而非 CSS 模拟
+- **真实使用上游组件**：三个界面的卡片、按钮、透镜分段、胶囊按钮组、输入框、确认对话框分别来自 `GlassCard` / `GlassButton` / `GlassTabs` / `GlassButtonGroup` / `GlassInput` / `GlassDialog` 等组件；删除 / 清空 / 断开等破坏性操作的原生 `confirm()` 已全部替换为玻璃确认对话框（iOS 风格红字确认按钮），由组件内部的 `GlassLayer` 渲染真实折射，而非 CSS 模拟
 - **折射依赖背景可被采样**：`GlassLayer` 每帧把组件背后的 DOM 快照为纹理（`dom-snapshot` 的 `drawImage`）再做折射变形——因此 WebGL 背景画布必须开启 `preserveDrawingBuffer: true`，且背景层避免使用 CSS filter / 阴影（快照只覆盖可绘制 DOM）。本项目为此专门用**原生 WebGL 着色器**（`webgl-bg.ts`）绘制光斑舞台，配合上游约定
 - **主题系统沿用上游 token**：所有界面颜色取自上游 `styles.css` 的 `:root` / `[data-theme='dark']` CSS 变量；手动切换主题就是切换 `<html data-theme>` 并同步调用 WebGL 的 `setTheme`，玻璃折射与光斑调色板随之换色，四个入口（弹窗 / 设置 / 历史 / 系统）共用一个偏好键
 - **同一组件包构建三个界面**：Vite 三入口（`popup` / `options` / `history`）共享同一份上游组件源码与 `shared.tsx`（通信、主题、WebGL 舞台、图标），`pnpm build` 一次产出三个目录，产物随仓库提交

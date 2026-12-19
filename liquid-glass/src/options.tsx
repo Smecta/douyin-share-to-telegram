@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
 
-import { GlassBadge, GlassButton, GlassCard } from '../components/liquid-glass'
+import { GlassButton, GlassCard } from '../components/liquid-glass'
+import { GlassInput } from '../components/liquid-glass/glass-input'
 import {
   CheckIcon,
   DyLogo,
-  LinkIcon,
   PageShell,
+  openHistory,
   send,
+  useConfirm,
   useTheme,
   type HistoryItem,
 } from './shared'
@@ -33,6 +35,7 @@ export default function Options() {
   const [selectedChatId, setSelectedChatId] = useState('')
 
   const connected = !!state?.connected
+  const { ask, node: confirmNode } = useConfirm()
 
   async function loadState() {
     const res = await send('GET_STATE')
@@ -114,23 +117,23 @@ export default function Options() {
     showMsg('', '')
   }
 
-  async function onDisconnect() {
-    if (!globalThis.confirm?.('确定断开连接？本机保存的 Bot Token、目标聊天、@提及设置和发送历史都会被清除。')) return
-    const res = await send('DISCONNECT')
-    if (res.ok) {
-      setState(res.state || { connected: false })
-      setRecent([])
-      setStep(1)
-      setToken('')
-      showMsg('', '')
-    }
-  }
-
-  function openHistory(id?: string) {
-    const api = (globalThis as any).chrome
-    if (!api?.runtime?.getURL || !api?.tabs?.create) return
-    const base = api.runtime.getURL('history.html')
-    api.tabs.create({ url: id ? `${base}?focus=${encodeURIComponent(id)}` : base })
+  function onDisconnect() {
+    ask({
+      title: '断开连接？',
+      description: '本机保存的 Bot Token、目标聊天和发送历史都会被清除。',
+      confirmLabel: '断开连接',
+      destructive: true,
+      onConfirm: async () => {
+        const res = await send('DISCONNECT')
+        if (res.ok) {
+          setState(res.state || { connected: false })
+          setRecent([])
+          setStep(1)
+          setToken('')
+          showMsg('', '')
+        }
+      },
+    })
   }
 
   function openDouyin() {
@@ -182,17 +185,25 @@ export default function Options() {
             setStep(3)
             showMsg('', '')
           }}
-          onClear={async () => {
-            if (!globalThis.confirm?.('确定清空全部分享记录？此操作不可恢复。')) return
-            const res = await send('CLEAR_HISTORY')
-            if (res.ok) setRecent([])
-          }}
+          onClear={() =>
+            ask({
+              title: '清空全部分享记录？',
+              description: '此操作不可恢复。',
+              confirmLabel: '清空',
+              destructive: true,
+              onConfirm: async () => {
+                const res = await send('CLEAR_HISTORY')
+                if (res.ok) setRecent([])
+              },
+            })
+          }
           onOpenHistory={() => openHistory()}
           onOpenItem={(id) => openHistory(id)}
           onOpenDouyin={openDouyin}
           onDisconnect={onDisconnect}
         />
       )}
+      {confirmNode}
     </PageShell>
   )
 }
@@ -239,12 +250,12 @@ function Wizard({
       ) : step === 2 ? (
         <>
           <label className="lg-label" htmlFor="lg-token">Bot Token</label>
-          <input
-            id="lg-token"
-            className="lg-field"
+          <GlassInput
+            aria-label="Bot Token"
+            className="lg-full-input"
             type="password"
             autoComplete="off"
-            placeholder="123456789:AA…-…"
+            placeholder="123456789:AA…"
             value={token}
             onChange={(e) => setToken(e.target.value)}
           />
@@ -314,7 +325,7 @@ function Connected({
       <GlassCard className="lg-panel">
         <div className="lg-section-head">
           <h2 className="lg-h2">连接状态</h2>
-          <GlassBadge dotColor="#30d158">已连接</GlassBadge>
+          <span className="lg-status-pill ok">已连接</span>
         </div>
         <div className="lg-kv"><span>Bot</span><b>@{state.bot?.username || state.bot?.id || '-'}</b></div>
         <div className="lg-kv"><span>Token</span><code>{state.maskedToken || '-'}</code></div>
@@ -326,7 +337,7 @@ function Connected({
       <GlassCard className="lg-panel">
         <div className="lg-section-head">
           <h2 className="lg-h2">最近发送</h2>
-          <button className="lg-link" onClick={onOpenHistory}>查看全部 →</button>
+          <GlassButton size="sm" material="tinted" onClick={onOpenHistory}>查看全部</GlassButton>
         </div>
         {recent.length ? (
           <div className="lg-rec-list">
@@ -346,7 +357,9 @@ function Connected({
         ) : (
           <p className="lg-muted">还没有发送记录。去抖音点一次分享试试。</p>
         )}
-        {recent.length ? <button className="lg-link danger" onClick={onClear}>清空记录</button> : null}
+        {recent.length ? (
+          <GlassButton size="sm" material="tinted" className="lg-danger" onClick={onClear}>清空记录</GlassButton>
+        ) : null}
       </GlassCard>
 
       <GlassCard className="lg-panel">
