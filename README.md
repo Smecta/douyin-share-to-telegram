@@ -4,13 +4,49 @@
 
 ## 新版（v3.0.0）变化
 
-- **三个界面全部重构**：弹窗 / 设置页 / 历史页（含详情卡）从旧版原生脚本迁移到 React + 真实 [bilalgursen/liquid-glass](https://github.com/bilalgursen/liquid-glass) 组件——彩色舞台上的折射玻璃卡片、透镜分段控件与胶囊按钮
+- **三个界面全部重构**：弹窗 / 设置页 / 历史页（含详情卡）从旧版原生脚本迁移到 React + 真实 [bilalgursen/liquid-glass](https://github.com/bilalgursen/liquid-glass) 组件——彩色舞台上的折射玻璃卡片、透镜分段控件与胶囊按钮（详见 [Liquid Glass 深度绑定](#liquid-glass-深度绑定)）
 - **主题切换按钮**：三个界面右上角均有太阳 / 月亮按钮，默认跟随系统，手动选择会记住并跨页面共享
 - **WebGL 流动光斑背景**：原生着色器绘制的粉 / 紫 / 青光斑，玻璃会实时折射这层动态画面，切换主题时同步换色
 - **功能不丢**：连接向导、历史看板、详情卡、xgplayer v3 真实预览、图集 / 实况展示、下载、重试等全部保留
 - **开箱即用**：构建产物随仓库和 Release zip 提交，普通用户无需 Node / pnpm 环境
+- **旧文件清理**：移除 three.js / gsap 依赖与全部旧界面脚本（app.js / bg.js / history.js 等），体积更小
 
 从旧版升级：下载新 zip 重新加载扩展即可，本地历史与连接配置自动保留。
+
+## 截图
+
+| 弹窗（浅色） | 弹窗（深色） |
+| --- | --- |
+| ![弹窗](docs/screenshots/popup.png) | ![弹窗深色](docs/screenshots/popup-dark.png) |
+
+| 设置页（浅色） | 历史页详情（深色） |
+| --- | --- |
+| ![设置页](docs/screenshots/options.png) | ![历史详情](docs/screenshots/history-detail.png) |
+
+## Liquid Glass 深度绑定
+
+本项目与 [bilalgursen/liquid-glass](https://github.com/bilalgursen/liquid-glass) 是**源码级深度绑定**，不是照抄样式：
+
+- **组件按原样引入（vendored）**：上游 `components/liquid-glass/` 目录连同玻璃折射运行时（`physics` / `refractionMap` / `runtime` / `draw` / `dom-snapshot` 等引擎文件）整体复制进仓库，**不改写组件内部实现**，并保留上游 `LICENSE`；升级上游只需整体替换该目录后重新构建
+- **真实使用上游组件**：三个界面的卡片、按钮、透镜分段、胶囊按钮组、徽章分别来自 `GlassCard` / `GlassButton` / `GlassTabs` / `GlassButtonGroup` / `GlassBadge` 等组件，由组件内部的 `GlassLayer` 渲染真实折射，而非 CSS 模拟
+- **折射依赖背景可被采样**：`GlassLayer` 每帧把组件背后的 DOM 快照为纹理（`dom-snapshot` 的 `drawImage`）再做折射变形——因此 WebGL 背景画布必须开启 `preserveDrawingBuffer: true`，且背景层避免使用 CSS filter / 阴影（快照只覆盖可绘制 DOM）。本项目为此专门用**原生 WebGL 着色器**（`webgl-bg.ts`）绘制光斑舞台，配合上游约定
+- **主题系统沿用上游 token**：所有界面颜色取自上游 `styles.css` 的 `:root` / `[data-theme='dark']` CSS 变量；手动切换主题就是切换 `<html data-theme>` 并同步调用 WebGL 的 `setTheme`，玻璃折射与光斑调色板随之换色，四个入口（弹窗 / 设置 / 历史 / 系统）共用一个偏好键
+- **同一组件包构建三个界面**：Vite 三入口（`popup` / `options` / `history`）共享同一份上游组件源码与 `shared.tsx`（通信、主题、WebGL 舞台、图标），`pnpm build` 一次产出三个目录，产物随仓库提交
+
+## 功能
+
+- **两种触发方式，都不改页面外观**：
+  - 点视频/直播/图文的**原生分享图标**：分享面板照常打开，后台截获面板生成的 `v.douyin.com` 短链并自动发送
+  - 点分享面板里的**原生「复制链接」**：读取抖音写入剪贴板的真实链接并发送
+- **串行发送队列**：连续点击立即入队，逐个自动发送，期间可继续操作；toast 显示过程态与队列序号，结果原地替换
+- **可靠取链**：MAIN world 钩子截获 `web_shorten` 响应 → 分享面板 DOM 直读 → 合成点击「复制链接」读剪贴板，三级兜底；8 秒内同内容 + 同聊天自动去重
+- **EverSource 解析（始终开启）**：历史列表 / 详情卡的标题、作者、高清封面、类型、档位、体积、时长**完全来自解析结果，不做网页抓取**；解析失败只记录链接，绝不填入其它视频的数据
+- **媒体预览与下载**：详情卡可预览视频（xgplayer v3 西瓜播放器）、查看图集网格 / 实况网格，并支持下载视频 / 逐张图片 / 实况（图 + 视频）到浏览器下载目录的「抖音分享」文件夹
+- **历史看板**：统计（总数 / 成功 / 失败 / 成功率）、搜索、状态筛选、详情展开、复制链接 / 打开原链接、失败一键重试、单条删除 / 清空，最多保留 300 条
+- 首次连接向导：创建 Bot → 验证 Token → 从最近聊天里选择目标；首次安装自动打开设置页
+- 诊断日志默认记录在本地（`dy2tg_logs`，24 小时 / 400 条自动清理），便于排查取链问题
+
+> 所有数据（`chrome.storage.local`）只存在本机，卸载扩展即全部清除。
 
 ## 快速上手（4 步）
 
@@ -99,10 +135,11 @@ douyin-share-to-telegram/
 ├── content.js / content.css  # 抖音页面（ISOLATED）：取链、分享/复制接管、串行队列、toast
 ├── inject-main.js         # 抖音页面（MAIN，document_start）：fetch/XHR 钩子截获 web_shorten 短链
 ├── liquid-glass/          # liquid-glass 组件源码 + 三个界面的 React 应用
-│   ├── components/liquid-glass/  # 上游组件，按原样复制，未改写
+│   ├── components/liquid-glass/  # 上游组件，按原样复制，未改写（含折射引擎）
 │   ├── src/               # popup.tsx / options.tsx / history.tsx + shared.tsx + webgl-bg.ts + pages.css
 │   └── dist-popup/ dist-options/ dist-history/  # 已提交的构建产物，三个 HTML 各自加载
 ├── popup.html / options.html / history.html  # 三个界面入口（history 另加载 xgplayer）
+├── docs/screenshots/      # README 展示截图
 ├── lib/
 │   ├── store.js           # 本地存储（配置 / 历史 / 日志）
 │   ├── telegram.js        # Bot API 封装
@@ -121,6 +158,20 @@ pnpm build
 ```
 
 修改代码后到 `chrome://extensions` 点扩展卡片上的「重新加载」，并**刷新抖音页面**让新内容脚本接管。每次推送到 `main`，GitHub Actions 会按 `manifest.json` 的版本号自动发布 Release。
+
+## 常见问题（FAQ）
+
+- **群里的另一个 Bot 收不到分享链接？** 它收到的群里都是普通消息，需要那个 Bot 关闭隐私模式（对 @BotFather 发 `/setprivacy` 选 Disable）或设为群管理员。
+- **详情卡显示「⚠️解析失败·仅记录链接」？** 抖音风控 / 限流是瞬时的，插件已自动重试过一次；不影响发送，历史里仍会记录链接。想补齐展示数据可在该视频上重新分享一次。
+- **详情页里的解析直链过段时间打不开？** 抖音 CDN 直链带签名时效，属正常现象；重新分享一次即可拿到新直链。
+- **升级 / 改代码后行为没变化？** 到 `chrome://extensions` 点扩展卡片「重新加载」，并**刷新抖音页面**让新内容脚本接管。
+- **弹窗 / 设置页 / 历史页主题不一致？** 三页共用同一个偏好键，手动切换任意一页即全局生效；未手动切换时跟随系统。
+
+## 致谢
+
+- [bilalgursen/liquid-glass](https://github.com/bilalgursen/liquid-glass) — 全部界面组件与玻璃折射引擎（上游源码 vendored，随本仓库保留其 LICENSE）
+- [EverSource](https://github.com/Smecta/EverSource) — 抖音官方原画直连解析方案
+- [xgplayer](https://github.com/bytedance/xgplayer) — 西瓜播放器 v3（本地打包）
 
 ## 免责声明
 
