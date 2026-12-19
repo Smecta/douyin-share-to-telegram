@@ -662,3 +662,187 @@ body[data-view="compact"] .mini, body[data-view="compact"] .mini-recent { margin
 .detail-player-bar .dp-close:hover { background: rgba(255,255,255,.28); }
 .detail-player-box { flex: 1 1 auto; min-height: 0; position: relative; }
 .detail-player-box video { object-fit: contain; }
+
+/* ============================================================================
+   Apple 风格 popup（body[data-view="compact"] 专用作用域）
+   ----------------------------------------------------------------------------
+   iOS 系统观感：分组列表 / 大标题导航 / 细分隔线 / 系统蓝强调 / 工具栏。
+   仅覆盖 popup，不影响 options(history) 的既有玻璃拟态。
+   ============================================================================ */
+body[data-view="compact"] {
+  --ios-bg: #f2f2f7;
+  --ios-card: #ffffff;
+  --ios-ink: #1c1c1e;
+  --ios-ink-2: #6e6e73;
+  --ios-ink-3: #8e8e93;
+  --ios-sep: rgba(60, 60, 67, .12);
+  --ios-blue: #007aff;
+  --ios-red: #ff3b30;
+  --ios-green: #34c759;
+  --ios-fill: rgba(120, 120, 128, .12);
+  --ios-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 8px 24px rgba(0, 0, 0, .06);
+  width: 360px; padding: 0; margin: 0;
+  background: var(--ios-bg); color: var(--ios-ink);
+  overflow: hidden;
+}
+@media (prefers-color-scheme: dark) {
+  body[data-view="compact"] {
+    --ios-bg: #000000;
+    --ios-card: #1c1c1e;
+    --ios-ink: #ffffff;
+    --ios-ink-2: #98989f;
+    --ios-ink-3: #6e6e73;
+    --ios-sep: rgba(84, 84, 88, .55);
+    --ios-blue: #0a84ff;
+    --ios-red: #ff453a;
+    --ios-green: #30d158;
+    --ios-fill: rgba(120, 120, 128, .20);
+    --ios-shadow: 0 1px 2px rgba(0, 0, 0, .5);
+  }
+}
+/* popup 内隐藏 WebGL 背景与降级光晕，改为干净的系统底色 */
+body[data-view="compact"] #bg-canvas,
+body[data-view="compact"]::before,
+body[data-view="compact"]::after { display: none !important; }
+
+body[data-view="compact"] .ios-view {
+  display: flex; flex-direction: column;
+  width: 360px; max-height: 600px;
+  background: var(--ios-bg);
+}
+/* 内容不足时工具栏紧跟内容，不强制撑满；内容多时滚动区伸缩，工具栏固定底部 */
+body[data-view="compact"] .ios-scroll { flex: 0 1 auto; }
+
+/* 导航栏 */
+body[data-view="compact"] .ios-nav {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 16px 18px 12px;
+  background: var(--ios-card);
+  border-bottom: .5px solid var(--ios-sep);
+}
+body[data-view="compact"] .ios-nav-title { display: flex; align-items: center; gap: 11px; min-width: 0; }
+body[data-view="compact"] .ios-nav-logo {
+  width: 38px; height: 38px; flex: 0 0 38px; border-radius: 11px;
+  display: flex; align-items: center; justify-content: center;
+  background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .12);
+}
+body[data-view="compact"] .ios-nav-logo svg { width: 24px; height: 24px; display: block; }
+@media (prefers-color-scheme: dark) {
+  body[data-view="compact"] .ios-nav-logo { background: #2c2c2e; box-shadow: none; }
+}
+body[data-view="compact"] .ios-nav-text { min-width: 0; }
+body[data-view="compact"] .ios-nav-text h1 {
+  font-size: 20px; font-weight: 700; letter-spacing: -.4px; line-height: 1.15;
+  color: var(--ios-ink); margin: 0;
+}
+body[data-view="compact"] .ios-nav-sub { font-size: 11px; color: var(--ios-ink-3); letter-spacing: .1px; }
+body[data-view="compact"] .ios-gear {
+  width: 32px; height: 32px; flex: 0 0 32px; padding: 6px;
+  border: 0; border-radius: 50%; background: var(--ios-fill);
+  color: var(--ios-ink-2); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  transition: background .15s, transform .3s;
+}
+body[data-view="compact"] .ios-gear svg { width: 18px; height: 18px; display: block; }
+body[data-view="compact"] .ios-gear:hover { background: var(--ios-sep); transform: rotate(35deg); }
+body[data-view="compact"] .ios-gear:active { transform: scale(.9); }
+
+/* 滚动内容区 */
+body[data-view="compact"] .ios-scroll {
+  flex: 1 1 auto; overflow-y: auto; min-height: 0;
+  padding: 18px 16px 8px;
+  -webkit-overflow-scrolling: touch;
+}
+body[data-view="compact"] .ios-group-label {
+  font-size: 12px; font-weight: 600; color: var(--ios-ink-3);
+  text-transform: uppercase; letter-spacing: .4px;
+  margin: 0 0 6px 4px;
+}
+body[data-view="compact"] .ios-card {
+  background: var(--ios-card);
+  border-radius: 14px;
+  box-shadow: var(--ios-shadow);
+  overflow: hidden;
+}
+
+/* 记录行 */
+body[data-view="compact"] .ios-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 12px; cursor: pointer;
+  transition: background .14s;
+}
+body[data-view="compact"] .ios-row:not(:last-child) { border-bottom: .5px solid var(--ios-sep); }
+body[data-view="compact"] .ios-row:hover,
+body[data-view="compact"] .ios-row:focus { background: var(--ios-fill); outline: none; }
+body[data-view="compact"] .ios-thumb {
+  width: 52px; height: 52px; flex: 0 0 52px; border-radius: 9px; overflow: hidden;
+  position: relative; background: var(--ios-fill);
+}
+body[data-view="compact"] .ios-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+body[data-view="compact"] .ios-thumb .ph {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 20px; color: var(--ios-ink-3); background: var(--ios-fill);
+}
+body[data-view="compact"] .ios-row-body { flex: 1 1 auto; min-width: 0; }
+body[data-view="compact"] .ios-row-title {
+  font-size: 14px; font-weight: 600; color: var(--ios-ink);
+  line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+body[data-view="compact"] .ios-row-sub {
+  font-size: 12px; color: var(--ios-ink-2); margin-top: 3px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+body[data-view="compact"] .ios-row-trail {
+  flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+}
+body[data-view="compact"] .ios-status {
+  width: 22px; height: 22px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; color: #fff;
+}
+body[data-view="compact"] .ios-status svg { width: 13px; height: 13px; display: block; }
+body[data-view="compact"] .ios-status.ok { background: var(--ios-green); }
+body[data-view="compact"] .ios-status.bad { background: var(--ios-red); }
+body[data-view="compact"] .ios-time { font-size: 11px; color: var(--ios-ink-3); }
+
+/* 页脚说明 */
+body[data-view="compact"] .ios-footnote {
+  text-align: center; font-size: 11px; color: var(--ios-ink-3);
+  padding: 14px 0 6px;
+}
+
+/* 空状态 */
+body[data-view="compact"] .ios-empty { text-align: center; padding: 34px 20px 28px; }
+body[data-view="compact"] .ios-empty-icon {
+  width: 64px; height: 64px; border-radius: 18px; margin: 0 auto 16px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--ios-fill); color: var(--ios-blue);
+}
+body[data-view="compact"] .ios-empty-icon svg { width: 32px; height: 32px; }
+body[data-view="compact"] .ios-empty-title { font-size: 17px; font-weight: 700; color: var(--ios-ink); margin-bottom: 6px; }
+body[data-view="compact"] .ios-empty-sub { font-size: 13px; color: var(--ios-ink-2); line-height: 1.5; margin: 0 0 20px; }
+body[data-view="compact"] .ios-cta {
+  font-family: inherit; font-size: 15px; font-weight: 600; color: #fff;
+  background: var(--ios-blue); border: 0; border-radius: 12px;
+  padding: 11px 30px; cursor: pointer; transition: opacity .15s, transform .12s;
+}
+body[data-view="compact"] .ios-cta:hover { opacity: .9; }
+body[data-view="compact"] .ios-cta:active { transform: scale(.96); }
+
+/* 底部工具栏 */
+body[data-view="compact"] .ios-toolbar {
+  flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between;
+  padding: 11px 18px calc(11px + env(safe-area-inset-bottom, 0px));
+  background: var(--ios-card);
+  border-top: .5px solid var(--ios-sep);
+}
+body[data-view="compact"] .ios-tool-btn {
+  font-family: inherit; font-size: 14px; font-weight: 600; color: var(--ios-blue);
+  background: none; border: 0; padding: 6px 0; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 2px;
+}
+body[data-view="compact"] .ios-tool-btn:hover { opacity: .7; }
+body[data-view="compact"] .ios-tool-btn:active { opacity: .5; }
+body[data-view="compact"] .ios-tool-btn.danger { color: var(--ios-red); }
+body[data-view="compact"] .ios-tool-btn[disabled] { opacity: .35; cursor: not-allowed; }
+body[data-view="compact"] .ios-chevron { font-size: 19px; line-height: 1; margin-top: -2px; }
+body[data-view="compact"] .ios-count { font-size: 12px; color: var(--ios-ink-3); }

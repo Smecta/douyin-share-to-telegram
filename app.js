@@ -89,6 +89,66 @@ let connectResult = null;
 /* ---------------- 设计稿组件片段 ---------------- */
 const DY_LOGO = '<span class="dy-logo"><svg viewBox="0 0 24 24"><use href="#dy-note"></use></svg></span>';
 
+/* Apple 风格线性图标（SF Symbols 观感，随 currentColor） */
+const ICON_GEAR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+const ICON_CHECK = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5 6.3 12 13 4.5"/></svg>';
+const ICON_X = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>';
+const ICON_LINK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
+
+/* ---------------- Apple 风格 popup 组件 ---------------- */
+function iosNav() {
+  return `
+    <header class="ios-nav">
+      <div class="ios-nav-title">
+        <span class="ios-nav-logo"><svg viewBox="0 0 24 24"><use href="#dy-note"></use></svg></span>
+        <div class="ios-nav-text">
+          <h1>分享记录</h1>
+          <span class="ios-nav-sub">抖音 · Telegram</span>
+        </div>
+      </div>
+      <button id="openSettings" class="ios-gear" aria-label="设置" title="设置">${ICON_GEAR}</button>
+    </header>`;
+}
+
+function iosRow(h) {
+  const ok = h.status === 'success';
+  const pq = [h.mediaType, h.quality === 'original' ? '原画' : h.quality === 'high' ? '转码最高档' : '']
+    .filter(Boolean).join(' · ');
+  const sub = [h.author, pq].filter(Boolean).join(' · ') || shortUrl(h.url);
+  return `
+    <div class="ios-row" data-id="${esc(h.id)}" role="button" tabindex="0">
+      ${coverHtml(h.cover, 'ios-thumb')}
+      <div class="ios-row-body">
+        <div class="ios-row-title">${esc(h.title || '抖音分享')}</div>
+        <div class="ios-row-sub">${esc(sub)}</div>
+      </div>
+      <div class="ios-row-trail">
+        <span class="ios-status ${ok ? 'ok' : 'bad'}" title="${ok ? '已发送' : '发送失败'}">${ok ? ICON_CHECK : ICON_X}</span>
+        <span class="ios-time">${esc(relativeTime(h.ts))}</span>
+      </div>
+    </div>`;
+}
+
+function iosEmpty(sub, btnText) {
+  return `
+    <div class="ios-empty">
+      <div class="ios-empty-icon">${ICON_LINK}</div>
+      <div class="ios-empty-title">还没有分享记录</div>
+      <div class="ios-empty-sub">${esc(sub || '在抖音点击分享或复制链接，记录会自动出现在这里')}</div>
+      <button id="tryNow" class="ios-cta">${esc(btnText || '打开抖音')}</button>
+    </div>`;
+}
+
+function iosNeedSetup() {
+  return `
+    <div class="ios-empty">
+      <div class="ios-empty-icon">${ICON_LINK}</div>
+      <div class="ios-empty-title">连接 Telegram</div>
+      <div class="ios-empty-sub">先连接你自己的 Bot，之后在抖音点击分享，记录就会出现在这里。</div>
+      <button id="tryNow" class="ios-cta">开始连接</button>
+    </div>`;
+}
+
 function relativeTime(ts) {
   const diff = Date.now() - Number(ts || 0);
   if (diff < 60 * 1000) return '刚刚';
@@ -214,12 +274,12 @@ function animateWizard() {
 function renderWizard() {
   if (VIEW === 'compact') {
     app.innerHTML = `
-      <div class="panel">
-        ${panelHead()}
-        <div class="panel-body">${emptyState('先连接你的 Telegram Bot，之后在抖音点击分享，记录就会出现在这里', '开始连接')}</div>
+      <div class="ios-view">
+        ${iosNav()}
+        <div class="ios-scroll">${iosNeedSetup()}</div>
       </div>`;
-    $('openSettings').addEventListener('click', () => { FX.press($('openSettings')); send('OPEN_SETTINGS'); });
-    $('tryNow').addEventListener('click', () => { FX.press($('tryNow')); send('OPEN_SETTINGS'); });
+    $('openSettings').addEventListener('click', () => { send('OPEN_SETTINGS'); });
+    $('tryNow').addEventListener('click', () => { send('OPEN_SETTINGS'); });
     return;
   }
 
@@ -343,44 +403,49 @@ async function renderCompactDashboard() {
   const list = res.ok && Array.isArray(res.history) ? res.history : [];
   const total = Math.max(historyCount, list.length);
 
-  // 「抖音分享记录」面板：固定展示最近 4 条，不出现滚动内容
+  // Apple 风格：导航栏 + 分组列表 + 底部工具栏，固定展示最近 4 条
   app.innerHTML = `
-    <div class="panel">
-      ${panelHead()}
-      <div class="panel-body">
-        ${list.length ? `<div class="rec-list">${list.map(recItem).join('')}</div>` : emptyState()}
+    <div class="ios-view">
+      ${iosNav()}
+      <div class="ios-scroll">
+        ${list.length ? `
+          <div class="ios-group">
+            <div class="ios-group-label">最近发送</div>
+            <div class="ios-card">${list.map(iosRow).join('')}</div>
+          </div>` : iosEmpty('在抖音点击分享或复制链接，记录会自动出现在这里', '打开抖音')}
+        <div class="ios-footnote">仅保存在此浏览器 · 最多 300 条</div>
       </div>
-      <div class="panel-foot">
-        <span class="count">共 ${total} 条记录</span>
-        <button id="clear" class="btn-pink" ${total ? '' : 'disabled'}>🗑 清空记录</button>
-      </div>
+      <footer class="ios-toolbar">
+        <button id="viewAll" class="ios-tool-btn">查看全部<span class="ios-chevron">›</span></button>
+        <span class="ios-count">${total} 条</span>
+        <button id="clear" class="ios-tool-btn danger" ${total ? '' : 'disabled'}>清空</button>
+      </footer>
     </div>`;
   bindCoverFallback(app);
 
-  $('openSettings').addEventListener('click', () => {
-    FX.press($('openSettings'));
-    send('OPEN_SETTINGS');
-  });
+  $('openSettings').addEventListener('click', () => { send('OPEN_SETTINGS'); });
+
+  const viewAll = $('viewAll');
+  if (viewAll) viewAll.addEventListener('click', () => openHistory());
 
   const tryNow = $('tryNow');
   if (tryNow) tryNow.addEventListener('click', () => {
-    FX.press(tryNow);
     chrome.tabs.create({ url: 'https://www.douyin.com/' });
   });
 
   const clearBtn = $('clear');
   if (clearBtn) clearBtn.addEventListener('click', async () => {
-    FX.press(clearBtn);
     if (!confirm('确定清空全部分享记录？此操作不可恢复。')) return;
     const r = await send('CLEAR_HISTORY');
     if (r.ok) { historyCount = 0; await renderCompactDashboard(); }
   });
 
-  app.querySelectorAll('.rec-item').forEach((item) => {
+  app.querySelectorAll('.ios-row').forEach((item) => {
     const open = () => openHistory(item.dataset.id);
     item.addEventListener('click', open);
-    const more = item.querySelector('[data-more]');
-    if (more) more.addEventListener('click', (e) => { e.stopPropagation(); open(); });
+    item.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+    });
   });
 }
 
