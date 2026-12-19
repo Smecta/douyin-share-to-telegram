@@ -27,9 +27,6 @@ body[data-view='compact'] {
   color: var(--foreground);
 }
 
-#app { display: block; }
-#bg-canvas { display: none !important; }
-
 .lg-root {
   position: relative;
   width: 360px;
