@@ -1,0 +1,62 @@
+name: Auto Release
+
+# 每次 push 到 main 自动打包扩展并发布 Release。
+# 以 manifest.json 的 version 作为 tag（如 v2.7.4）：
+#   - 该版本首次推送 → 新建 Release + 上传 zip
+#   - 同一版本再次推送（如文档/小修） → 覆盖该 Release 的 zip 资产，不重复建 Release
+# 这样用户始终能从 Releases 拿到对应版本的最新已提交代码。
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Read version from manifest.json
+        id: ver
+        run: |
+          VERSION=$(node -p "require('./manifest.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Version: $VERSION"
+
+      - name: Package extension
+        run: |
+          zip -rq douyin-share-to-telegram.zip \
+            manifest.json \
+            background.js content.js content.css inject-main.js \
+            app.js app.css bg.js \
+            history.html history.js options.html popup.html \
+            icon16.png icon48.png icon128.png \
+            lib/ README.md
+          echo "zip size: $(du -h douyin-share-to-telegram.zip | cut -f1)"
+
+      - name: Publish or update Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.ver.outputs.tag }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          ASSET="douyin-share-to-telegram.zip"
+          NOTES="自动构建自 commit \`${GITHUB_SHA::7}\`。下载 zip 后解压，到 chrome://extensions 加载已解压的扩展程序即可。"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG 已存在，更新资产与说明…"
+            gh release upload "$TAG" "$ASSET" --clobber
+            gh release edit "$TAG" --title "$TAG" --notes "$NOTES"
+          else
+            echo "创建 Release $TAG…"
+            gh release create "$TAG" "$ASSET" \
+              --title "$TAG" \
+              --notes "$NOTES" \
+              --target "$GITHUB_SHA"
+          fi
+          echo "Release $TAG 已发布：https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
