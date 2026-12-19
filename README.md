@@ -1,8 +1,15 @@
 # 抖音分享到 Telegram（Chrome 扩展）
 
-> 非官方 Chrome 扩展（Manifest V3，当前版本 **v3.0.1**）：在抖音网页端点「分享」或「复制链接」，自动把分享链接发送到你自己的 Telegram Bot / 群聊，并用 EverSource 解析结果增强本地历史展示。Bot Token 仅保存在浏览器本地，不上传任何数据。
+> 非官方 Chrome 扩展（Manifest V3，当前版本 **v3.0.2**）：在抖音网页端点「分享」或「复制链接」，自动把分享链接发送到你自己的 Telegram Bot / 群聊，并用 EverSource 解析结果增强本地历史展示。Bot Token 仅保存在浏览器本地，不上传任何数据。
 
-## 新版（v3.0.0）变化
+## 新版（v3.0.2）变化
+
+- **MiSans 字体深度接入**：内置小米 [MiSans](https://hyperos.mi.com/font/zh/) 官方字体（免费可商用），Regular / Medium / Demibold / Bold 四字重本地打包为 woff2（常用汉字子集，共约 3.4MB），三个界面全部文本统一渲染为 MiSans；未覆盖的生僻字自动回退系统字体，时间与统计数字启用等宽数字对齐
+- **残留原生控件清零**：详情卡的播放按钮、图集下载按钮、实况徽标、链接复制按钮、播放器关闭按钮全部换成 `GlassButton` 玻璃组件；所有 emoji 占位图标（♪ 🔗 🎬 ✈ ⬇ ⧉ ↗ ✕ 👤 📢 👦 等）换成统一线条 SVG 图标
+- **暗色模式全面核对**：补齐 Telegram 发送条、警告 / 成功消息的深色配色，滚动条跟随主题，图集序号 / 类型徽标增加毛玻璃 backdrop-filter
+- **修复 Release zip**：此前版本的 Release zip 打包清单未包含新版 UI 产物（`liquid-glass/dist-*`），v3.0.2 起已修复
+
+## v3.0.0 ~ v3.0.1 变化回顾
 
 - **三个界面全部重构**：弹窗 / 设置页 / 历史页（含详情卡）从旧版原生脚本迁移到 React + 真实 [bilalgursen/liquid-glass](https://github.com/bilalgursen/liquid-glass) 组件——彩色舞台上的折射玻璃卡片、透镜分段控件与胶囊按钮（详见 [Liquid Glass 深度绑定](#liquid-glass-深度绑定)）
 - **主题切换按钮**：三个界面右上角均有太阳 / 月亮按钮，默认跟随系统，手动选择会记住并跨页面共享
@@ -32,6 +39,14 @@
 - **折射依赖背景可被采样**：`GlassLayer` 每帧把组件背后的 DOM 快照为纹理（`dom-snapshot` 的 `drawImage`）再做折射变形——因此 WebGL 背景画布必须开启 `preserveDrawingBuffer: true`，且背景层避免使用 CSS filter / 阴影（快照只覆盖可绘制 DOM）。本项目为此专门用**原生 WebGL 着色器**（`webgl-bg.ts`）绘制光斑舞台，配合上游约定
 - **主题系统沿用上游 token**：所有界面颜色取自上游 `styles.css` 的 `:root` / `[data-theme='dark']` CSS 变量；手动切换主题就是切换 `<html data-theme>` 并同步调用 WebGL 的 `setTheme`，玻璃折射与光斑调色板随之换色，四个入口（弹窗 / 设置 / 历史 / 系统）共用一个偏好键
 - **同一组件包构建三个界面**：Vite 三入口（`popup` / `options` / `history`）共享同一份上游组件源码与 `shared.tsx`（通信、主题、WebGL 舞台、图标），`pnpm build` 一次产出三个目录，产物随仓库提交
+- **字体同样深度绑定 MiSans**：`fonts/misans.css` 声明四档字重并覆盖上游 `--font-sans` / `--font-display` token，玻璃组件内的文字（按钮、分段、对话框）随 token 一起渲染为 MiSans；代码 / Token 等宽场景保留等宽拉丁字体，中文回退 MiSans
+
+## MiSans 字体说明
+
+- 来源：小米官方 [HyperOS 字体页](https://hyperos.mi.com/font/zh/)，免费可商用（含商业用途）
+- 本项目对官方字体包做了**常用汉字子集化**（GB2312 全部汉字 + 拉丁 + 常用符号，约 8700 字符）并压缩为 woff2，四个字重共约 3.4MB，兼顾体积与显示效果
+- 文件位置：`fonts/MiSans-{Regular,Medium,Demibold,Bold}.subset.woff2` + `fonts/misans.css`，由三个入口 HTML 共同加载
+- 字重映射：正文 400（Regular）、强调 500（Medium）、标题 600 / 650（Demibold）、粗体 700（Bold）；未覆盖的生僻字自动回退系统字体，不影响阅读
 
 ## 功能
 
@@ -139,6 +154,7 @@ douyin-share-to-telegram/
 │   ├── src/               # popup.tsx / options.tsx / history.tsx + shared.tsx + webgl-bg.ts + pages.css
 │   └── dist-popup/ dist-options/ dist-history/  # 已提交的构建产物，三个 HTML 各自加载
 ├── popup.html / options.html / history.html  # 三个界面入口（history 另加载 xgplayer）
+├── fonts/                 # MiSans 官方字体（子集化 woff2 × 4 字重）+ misans.css
 ├── docs/screenshots/      # README 展示截图
 ├── lib/
 │   ├── store.js           # 本地存储（配置 / 历史 / 日志）

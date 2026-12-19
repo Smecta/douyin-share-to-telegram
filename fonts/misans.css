@@ -1,0 +1,36 @@
+/* MiSans — 小米 HyperOS 官方字体（https://hyperos.mi.com/font/zh/）
+   免费可商用。本文件为官方字体包子集化后的 woff2（GB2312 常用汉字 + 拉丁 + 常用符号），
+   由三个页面（popup / options / history）共用；未覆盖的生僻字回退到系统字体。
+   权重映射：400 Regular · 500 Medium · 600 Demibold · 700 Bold */
+
+@font-face {
+  font-family: 'MiSans';
+  src: url('MiSans-Regular.subset.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'MiSans';
+  src: url('MiSans-Medium.subset.woff2') format('woff2');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'MiSans';
+  src: url('MiSans-Demibold.subset.woff2') format('woff2');
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'MiSans';
+  src: url('MiSans-Bold.subset.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}

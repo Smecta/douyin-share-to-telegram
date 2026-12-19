@@ -1,6 +1,20 @@
 /* Layout around the copied liquid-glass components. The glass itself is never
    re-styled here: only the stage it bends and the plain panels around it. */
 
+/* MiSans 深度接入：覆盖上游字体 token（fonts/misans.css 提供字重 400/500/600/700）。
+   代码块保留等宽拉丁字体，中文回退到 MiSans；其余全部文本优先 MiSans。 */
+:root {
+  --font-sans: 'MiSans', 'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'MiSans', 'PingFang SC', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, 'MiSans', monospace;
+}
+
+/* MiSans 数字为比例字宽，时间/统计等处启用等宽数字对齐 */
+.lg-time, .lg-dc-time, .lg-count, .lg-section-count,
+.lg-stats b, .lg-kv b, .lg-hero-meta, .lg-row-sub, .lg-rec-info small, .lg-log-main small {
+  font-variant-numeric: tabular-nums;
+}
+
 html:has(body[data-view='compact']) { height: 600px; overflow: hidden; }
 
 body[data-view='compact'] {
@@ -191,7 +205,8 @@ body[data-view='compact'] {
   background: var(--well);
 }
 .lg-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.lg-thumb-ph { position: absolute; inset: 0; display: grid; place-items: center; font-size: 18px; color: var(--muted-foreground); }
+.lg-thumb-ph { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted-foreground); }
+.lg-thumb-ph svg { width: 20px; height: 20px; }
 .lg-row-body { flex: 1 1 auto; min-width: 0; }
 .lg-row-title, .lg-row-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lg-row-title { font-size: 13px; font-weight: 650; line-height: 1.3; }

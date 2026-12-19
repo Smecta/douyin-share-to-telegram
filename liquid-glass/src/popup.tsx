@@ -13,6 +13,7 @@ import {
   DyLogo,
   GearIcon,
   LinkIcon,
+  MusicIcon,
   Stage,
   ThemeButton,
   openHistory,
@@ -148,7 +149,7 @@ function Row({ item }: { item: HistoryItem }) {
         {/^https?:\/\//i.test(item.cover || '') ? (
           <img src={item.cover} alt="" referrerPolicy="no-referrer" />
         ) : (
-          <span className="lg-thumb-ph">♪</span>
+          <span className="lg-thumb-ph"><MusicIcon /></span>
         )}
       </span>
       <span className="lg-row-body">

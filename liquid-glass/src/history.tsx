@@ -6,11 +6,20 @@ import {
   CheckIcon,
   ChevronIcon,
   clockTime,
+  CopyIcon,
   DyLogo,
+  DownloadIcon,
   EVERSOURCE_ENDPOINT,
+  ExternalIcon,
+  FilmIcon,
   fmtSize,
   fmtTime,
+  GalleryIcon,
   LinkIcon,
+  LiveIcon,
+  MusicIcon,
+  PlaneIcon,
+  PlayIcon,
   PageShell,
   parseChips,
   parseSourceLabel,
@@ -218,8 +227,8 @@ function LogItem({
         <span className="lg-log-main">
           <b>
             {item.title || '抖音分享'}
-            {item.parseStatus === 'failed' ? <span className="lg-warn">⚠️解析失败·仅记录链接</span>
-              : item.parseStatus === 'fallback' ? <span className="lg-warn">⚠️解析失败·数据为页面抓取</span> : null}
+            {item.parseStatus === 'failed' ? <span className="lg-warn">解析失败 · 仅记录链接</span>
+              : item.parseStatus === 'fallback' ? <span className="lg-warn">解析失败 · 数据为页面抓取</span> : null}
           </b>
           <small>
             {[item.chatTitle || '未记录聊天', relativeTime(item.ts), chips, item.error]
@@ -334,9 +343,17 @@ function Detail({
             />
           ) : (
             <>
-              {cover ? <img src={cover} alt="" referrerPolicy="no-referrer" /> : <span className="lg-dc-ph">♪</span>}
-              <span className="lg-dc-type">{isGallery ? '🖼 图集' : isLive ? '● 实况' : '🎬 视频'}</span>
-              {canPlay ? <button className="lg-dc-play" onClick={() => setPlaying(true)} title="播放视频">▶</button> : null}
+              {cover ? <img src={cover} alt="" referrerPolicy="no-referrer" /> : <span className="lg-dc-ph"><MusicIcon /></span>}
+              <span className="lg-dc-type">{isGallery ? <><GalleryIcon /> 图集</> : isLive ? <><LiveIcon /> 实况</> : <><FilmIcon /> 视频</>}</span>
+              {canPlay ? (
+                <GlassButton
+                  className="lg-dc-play"
+                  icon={<PlayIcon />}
+                  aria-label="播放视频"
+                  title="播放视频"
+                  onClick={() => setPlaying(true)}
+                />
+              ) : null}
             </>
           )}
         </div>
@@ -368,7 +385,7 @@ function Detail({
               <figure key={i} className="lg-cell">
                 <img src={u} alt="" loading="lazy" referrerPolicy="no-referrer" />
                 <span className="lg-cell-idx">{i + 1}</span>
-                <button className="lg-cell-dl" onClick={() => download('one', i)} title={`下载第 ${i + 1} 张`}>⬇</button>
+                <GlassButton className="lg-cell-dl" icon={<DownloadIcon />} aria-label={`下载第 ${i + 1} 张`} title={`下载第 ${i + 1} 张`} onClick={() => download('one', i)} />
               </figure>
             ))}
           </div>
@@ -378,9 +395,11 @@ function Detail({
               <figure key={i} className="lg-cell">
                 <img src={p.image} alt="" loading="lazy" referrerPolicy="no-referrer" />
                 {p.video ? (
-                  <button className="lg-live-badge" onClick={() => { setLiveIndex(i); setPlaying(true) }}>实况 ▶</button>
+                  <GlassButton className="lg-live-badge" icon={<PlayIcon />} iconPosition="start" onClick={() => { setLiveIndex(i); setPlaying(true) }}>
+                    实况
+                  </GlassButton>
                 ) : null}
-                <button className="lg-cell-dl" onClick={() => download('one', i)} title={`下载第 ${i + 1} 组`}>⬇</button>
+                <GlassButton className="lg-cell-dl" icon={<DownloadIcon />} aria-label={`下载第 ${i + 1} 组`} title={`下载第 ${i + 1} 组`} onClick={() => download('one', i)} />
               </figure>
             ))}
           </div>
@@ -390,10 +409,16 @@ function Detail({
           <div className="lg-muted">解析未获得媒体直链{item.parseStatus === 'parsed' ? '（图集 / 实况除外）' : '，重新分享一次即可'}</div>
         )}
         {hasMedia ? (
-          <GlassButton className="lg-full" onClick={() => download('all')} disabled={!!busy}>
-            {busy || `⬇ ${isGallery ? `下载全部 ${item.images?.length} 张图片`
+          <GlassButton
+            className="lg-full"
+            icon={<DownloadIcon />}
+            iconPosition="start"
+            onClick={() => download('all')}
+            disabled={!!busy}
+          >
+            {busy || (isGallery ? `下载全部 ${item.images?.length} 张图片`
               : isLive ? `下载全部 ${item.livePhotos?.length} 组实况（图 + 视频）`
-              : `下载视频${item.parseSize ? `（${fmtSize(item.parseSize)}）` : ''}`}`}
+              : `下载视频${item.parseSize ? `（${fmtSize(item.parseSize)}）` : ''}`)}
           </GlassButton>
         ) : null}
       </div>
@@ -401,21 +426,21 @@ function Detail({
       <div className="lg-dc-section">
         <div className="lg-dc-section-title">链接</div>
         <div className="lg-link-pill">
-          <span>🔗</span>
+          <LinkIcon />
           <span className="lg-link-url" title={item.url}>分享链接：{item.url || '（无链接）'}</span>
-          <button onClick={() => copy(item.url || '', '分享链接')} title="复制分享链接">⧉</button>
+          <GlassButton size="sm" className="lg-pill-copy" icon={<CopyIcon />} aria-label="复制分享链接" title="复制分享链接" onClick={() => copy(item.url || '', '分享链接')} />
         </div>
         {item.mediaUrl ? (
           <div className="lg-link-pill">
-            <span>🎬</span>
+            <FilmIcon />
             <span className="lg-link-url" title={item.mediaUrl}>解析直链（仅预览用，未发送）：{item.mediaUrl}</span>
-            <button onClick={() => copy(item.mediaUrl || '', '解析直链')} title="复制解析直链">⧉</button>
+            <GlassButton size="sm" className="lg-pill-copy" icon={<CopyIcon />} aria-label="复制解析直链" title="复制解析直链" onClick={() => copy(item.mediaUrl || '', '解析直链')} />
           </div>
         ) : null}
       </div>
 
       {ok && (item.sentTitle || item.title) ? (
-        <div className="lg-tg-chip"><span>✈</span><span>{item.sentTitle || item.title}</span><span>{clockTime(item.ts)}</span></div>
+        <div className="lg-tg-chip"><PlaneIcon /><span>{item.sentTitle || item.title}</span><span>{clockTime(item.ts)}</span></div>
       ) : null}
 
       <div className="lg-chip-row">
@@ -424,9 +449,9 @@ function Detail({
       </div>
 
       <div className="lg-actions">
-        <GlassButton material="tinted" onClick={() => copy(item.url || '', '链接')}>⧉ 复制链接</GlassButton>
-        <GlassButton material="tinted" onClick={() => openUrl(item.url)} disabled={!item.url}>↗ 打开链接</GlassButton>
-        <GlassButton material="tinted" className="lg-danger" onClick={del}>✕ 删除记录</GlassButton>
+        <GlassButton material="tinted" icon={<CopyIcon />} iconPosition="start" onClick={() => copy(item.url || '', '链接')}>复制链接</GlassButton>
+        <GlassButton material="tinted" icon={<ExternalIcon />} iconPosition="start" onClick={() => openUrl(item.url)} disabled={!item.url}>打开链接</GlassButton>
+        <GlassButton material="tinted" className="lg-danger" icon={<XIcon />} iconPosition="start" onClick={del}>删除记录</GlassButton>
       </div>
       {msg.text ? <div className={`lg-msg ${msg.kind}`}>{msg.text}</div> : null}
       {confirmNode}
@@ -498,8 +523,8 @@ function VideoPlayer({
   return (
     <div className="lg-player">
       <div className="lg-player-bar">
-        <span>▶ 视频预览（西瓜播放器）</span>
-        <button onClick={onClose}>✕ 关闭</button>
+        <span className="lg-player-title"><PlayIcon /> 视频预览（西瓜播放器）</span>
+        <GlassButton size="sm" className="lg-player-close" icon={<XIcon />} onClick={onClose}>关闭</GlassButton>
       </div>
       <div className="lg-player-box" ref={boxRef} />
     </div>

@@ -5,6 +5,10 @@ import { GlassInput } from '../components/liquid-glass/glass-input'
 import {
   CheckIcon,
   DyLogo,
+  MegaphoneIcon,
+  MusicIcon,
+  UserIcon,
+  UsersIcon,
   PageShell,
   openHistory,
   send,
@@ -280,7 +284,7 @@ function Wizard({
                   className={`lg-chat ${String(c.id) === selectedChatId ? 'active' : ''}`}
                   onClick={() => setSelectedChatId(String(c.id))}
                 >
-                  <span className="lg-chat-icon">{c.type === 'private' ? '👤' : c.type === 'channel' ? '📢' : '👥'}</span>
+                  <span className="lg-chat-icon">{c.type === 'private' ? <UserIcon /> : c.type === 'channel' ? <MegaphoneIcon /> : <UsersIcon />}</span>
                   <span className="lg-chat-meta">
                     <b>{c.title || c.id}</b>
                     <small>{c.type || 'chat'} · {c.id}</small>
@@ -344,7 +348,7 @@ function Connected({
             {recent.map((h) => (
               <button key={h.id} className="lg-rec" onClick={() => onOpenItem(h.id)}>
                 <span className="lg-rec-thumb">
-                  {/^https?:\/\//i.test(h.cover || '') ? <img src={h.cover} alt="" referrerPolicy="no-referrer" /> : <span>♪</span>}
+                  {/^https?:\/\//i.test(h.cover || '') ? <img src={h.cover} alt="" referrerPolicy="no-referrer" /> : <MusicIcon />}
                 </span>
                 <span className="lg-rec-info">
                   <b>{h.title || '抖音分享'}</b>

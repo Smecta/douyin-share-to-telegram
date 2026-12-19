@@ -148,6 +148,8 @@ code {
 .lg-msg.error { background: rgba(255, 69, 58, .12); color: #ff453a; }
 .lg-msg.success { background: rgba(48, 209, 88, .12); color: #30d158; }
 .lg-msg.warning { background: rgba(255, 159, 10, .14); color: #d98306; }
+[data-theme='dark'] .lg-msg.warning { color: #ffc978; }
+[data-theme='dark'] .lg-msg.success { color: #4fd6a0; }
 
 /* 聊天列表 */
 .lg-chat-list { display: grid; gap: 8px; margin: 14px 0; max-height: 340px; overflow-y: auto; }
@@ -161,7 +163,8 @@ code {
 }
 .lg-chat:hover { background: color-mix(in srgb, var(--background) 92%, transparent); }
 .lg-chat.active { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 8%, transparent); }
-.lg-chat-icon { font-size: 20px; flex: 0 0 auto; }
+.lg-chat-icon { flex: 0 0 auto; display: flex; color: var(--muted-foreground); }
+.lg-chat-icon svg { width: 20px; height: 20px; }
 .lg-chat-meta { flex: 1 1 auto; min-width: 0; display: grid; }
 .lg-chat-meta b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lg-chat-meta small { font-size: 11px; color: var(--muted-foreground); }
@@ -185,6 +188,7 @@ code {
 }
 .lg-rec-thumb { width: 42px; height: 42px; flex: 0 0 42px; border-radius: 12px; overflow: hidden; background: var(--well); display: grid; place-items: center; }
 .lg-rec-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.lg-rec-thumb > svg { width: 18px; height: 18px; color: var(--muted-foreground); }
 .lg-rec-info { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
 .lg-rec-info b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lg-rec-info small { font-size: 11px; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -241,9 +245,11 @@ code {
 .lg-dc-head { display: flex; gap: 14px; padding: 14px 0; }
 .lg-dc-cover { position: relative; width: 132px; height: 176px; flex: 0 0 132px; border-radius: 16px; overflow: hidden; background: var(--well); }
 .lg-dc-cover > img { width: 100%; height: 100%; object-fit: cover; }
-.lg-dc-ph { position: absolute; inset: 0; display: grid; place-items: center; font-size: 32px; color: var(--muted-foreground); }
-.lg-dc-type { position: absolute; left: 8px; bottom: 8px; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: rgba(0,0,0,.5); color: #fff; }
-.lg-dc-play { position: absolute; inset: 0; margin: auto; width: 46px; height: 46px; border-radius: 50%; border: 0; cursor: pointer; background: rgba(255,255,255,.9); color: #111; font-size: 18px; display: grid; place-items: center; box-shadow: 0 6px 20px rgba(0,0,0,.3); }
+.lg-dc-ph { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted-foreground); }
+.lg-dc-ph svg { width: 32px; height: 32px; }
+.lg-dc-type { position: absolute; left: 8px; bottom: 8px; display: inline-flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: rgba(0,0,0,.5); color: #fff; backdrop-filter: blur(6px); }
+.lg-dc-type svg { width: 11px; height: 11px; }
+.lg-dc-play { position: absolute; inset: 0; margin: auto; width: 48px; height: 48px; padding: 0; }
 .lg-dc-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .lg-dc-title { font-size: 15px; font-weight: 650; line-height: 1.35; }
 .lg-dc-author { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted-foreground); }
@@ -260,21 +266,26 @@ code {
 .lg-cell { position: relative; margin: 0; border-radius: 12px; overflow: hidden; aspect-ratio: 1; background: var(--well); }
 .lg-cell img { width: 100%; height: 100%; object-fit: cover; }
 .lg-cell-idx { position: absolute; top: 6px; left: 6px; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: rgba(0,0,0,.5); color: #fff; }
-.lg-cell-dl, .lg-live-badge { position: absolute; bottom: 6px; right: 6px; border: 0; cursor: pointer; font: inherit; font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 999px; background: rgba(0,0,0,.55); color: #fff; }
-.lg-live-badge { right: auto; left: 6px; }
+.lg-cell-dl { position: absolute; bottom: 6px; right: 6px; width: 30px; height: 30px; padding: 0; }
+.lg-live-badge { position: absolute; bottom: 6px; left: 6px; height: 26px; padding: 0 10px; font-size: 11px; }
 
-.lg-link-pill { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 13px; background: var(--well); margin-bottom: 8px; font-size: 12px; }
+.lg-link-pill { display: flex; align-items: center; gap: 8px; padding: 9px 9px 9px 12px; border-radius: 13px; background: var(--well); margin-bottom: 8px; font-size: 12px; }
+.lg-link-pill > svg { width: 16px; height: 16px; flex: 0 0 auto; color: var(--muted-foreground); }
 .lg-link-url { flex: 1 1 auto; min-width: 0; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lg-link-pill button { flex: 0 0 auto; border: 0; background: none; cursor: pointer; color: var(--brand); font-size: 15px; }
+.lg-link-pill .lg-pill-copy { flex: 0 0 auto; width: 30px; height: 30px; padding: 0; }
 
 .lg-tg-chip { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, #229ed9 12%, transparent); color: #229ed9; font-size: 12px; }
+.lg-tg-chip > svg { width: 16px; height: 16px; flex: 0 0 auto; }
+[data-theme='dark'] .lg-tg-chip { color: #5cc0ee; }
 .lg-tg-chip > span:nth-child(2) { flex: 1 1 auto; min-width: 0; color: var(--foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lg-tg-chip > span:last-child { font-size: 11px; color: var(--muted-foreground); }
 
 /* 播放器 */
 .lg-player { width: 100%; height: 100%; border-radius: 14px; overflow: hidden; background: #000; display: flex; flex-direction: column; }
-.lg-player-bar { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px; font-size: 11px; color: #ddd; background: #1c1c1e; }
-.lg-player-bar button { border: 0; background: none; color: #ddd; cursor: pointer; font: inherit; }
+.lg-player-bar { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px; font-size: 11px; color: #ddd; background: #1c1c1e; }
+.lg-player-bar .lg-player-title { display: inline-flex; align-items: center; gap: 6px; padding-left: 4px; }
+.lg-player-bar .lg-player-title svg { width: 12px; height: 12px; }
+.lg-player-bar .lg-player-close { height: 26px; padding: 0 10px; font-size: 12px; color: #fff; }
 .lg-player-box { flex: 1 1 auto; min-height: 0; }
 
 @media (max-width: 520px) {

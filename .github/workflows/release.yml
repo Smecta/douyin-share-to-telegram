@@ -33,10 +33,10 @@ jobs:
           zip -rq douyin-share-to-telegram.zip \
             manifest.json \
             background.js content.js content.css inject-main.js \
-            app.js app.css bg.js \
-            history.html history.js options.html popup.html \
+            popup.html options.html history.html \
             icon16.png icon48.png icon128.png \
-            lib/ README.md
+            lib/ fonts/ README.md \
+            liquid-glass/dist-popup liquid-glass/dist-options liquid-glass/dist-history
           echo "zip size: $(du -h douyin-share-to-telegram.zip | cut -f1)"
 
       - name: Publish or update Release
