@@ -147,7 +147,7 @@ Telegram 没有「个人账号直接当 Bot」这回事，需要先创建一个�
 douyin-share-to-telegram/
 ├── manifest.json          # MV3 配置（权限：storage / clipboardRead / downloads）
 ├── background.js          # Service Worker：消息路由、EverSource 解析、Telegram 发送、历史写入、媒体下载
-├── content.js / content.css  # 抖音页面（ISOLATED）：取链、分享/复制接管、串行队列、toast
+├── content.js / content.css  # 抖音页面（ISOLATED）：取链、分享/复制接管、串行队列、toast、诊断日志
 ├── inject-main.js         # 抖音页面（MAIN，document_start）：fetch/XHR 钩子截获 web_shorten 短链
 ├── liquid-glass/          # liquid-glass 组件源码 + 三个界面的 React 应用
 │   ├── components/liquid-glass/  # 上游组件，按原样复制，未改写（含折射引擎）
@@ -157,7 +157,7 @@ douyin-share-to-telegram/
 ├── fonts/                 # MiSans 官方字体（子集化 woff2 × 4 字重）+ misans.css
 ├── docs/screenshots/      # README 展示截图
 ├── lib/
-│   ├── store.js           # 本地存储（配置 / 历史 / 日志）
+│   ├── store.js           # 本地存储（配置 / 历史）
 │   ├── telegram.js        # Bot API 封装
 │   ├── everparse.js       # EverSource /douyin 解析、链接提取、固定端点
 │   └── xgplayer.min.js / .css  # 西瓜播放器 v3（本地打包，MV3 禁止远程脚本）
