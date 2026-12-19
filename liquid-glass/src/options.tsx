@@ -29,7 +29,7 @@ type BotState = {
 export default function Options() {
   const { theme, bgRef, toggleTheme } = useTheme()
   const [state, setState] = useState<BotState | null>(null)
-  const [loaded, setLoaded] = useState(false)
+  const [view, setView] = useState<'loading' | 'wizard' | 'connected'>('loading')
   const [step, setStep] = useState(1)
   const [token, setToken] = useState('')
   const [busyText, setBusyText] = useState('')
@@ -45,18 +45,19 @@ export default function Options() {
     const res = await send('GET_STATE')
     if (!res.ok) {
       setState({ connected: false })
-      setLoaded(true)
+      setView('wizard')
       return
     }
     const s: BotState = res.state || { connected: false }
     setState(s)
     if (s.selectedChat?.id) setSelectedChatId(String(s.selectedChat.id))
     if (s.connected) {
-      setStep(3)
+      setView('connected')
       const h = await send('GET_HISTORY', { limit: 5 })
       if (h.ok && Array.isArray(h.history)) setRecent(h.history)
+    } else {
+      setView('wizard')
     }
-    setLoaded(true)
   }
 
   useEffect(() => {
@@ -86,7 +87,9 @@ export default function Options() {
     setChatError(res.chatError || '')
     if (s.chats?.length) setSelectedChatId(String(s.chats[0].id))
     showMsg('', '')
+    // 验证通过后必须显式确认目标聊天，不允许静默采用后台预选的第一个聊天
     setStep(3)
+    setView('wizard')
   }
 
   async function onRefreshChats() {
@@ -116,9 +119,11 @@ export default function Options() {
     }
     const s: BotState = res.state || {}
     setState(s)
+    if (s.selectedChat?.id) setSelectedChatId(String(s.selectedChat.id))
     const h = await send('GET_HISTORY', { limit: 5 })
     if (h.ok && Array.isArray(h.history)) setRecent(h.history)
-    showMsg('', '')
+    showMsg('目标聊天已更新', 'success')
+    setView('connected')
   }
 
   function onDisconnect() {
@@ -134,6 +139,7 @@ export default function Options() {
           setRecent([])
           setStep(1)
           setToken('')
+          setView('wizard')
           showMsg('', '')
         }
       },
@@ -155,9 +161,9 @@ export default function Options() {
         <span className={`lg-status-pill ${connected ? 'ok' : ''}`}>{connected ? '已连接' : '未连接'}</span>
       </header>
 
-      {!loaded ? (
+      {view === 'loading' ? (
         <GlassCard className="lg-panel"><div className="lg-muted">加载中…</div></GlassCard>
-      ) : !connected ? (
+      ) : view === 'wizard' ? (
         <Wizard
           step={step}
           setStep={setStep}
@@ -172,6 +178,7 @@ export default function Options() {
           selectedChatId={selectedChatId}
           setSelectedChatId={setSelectedChatId}
           chatError={chatError}
+          onCancel={connected ? () => { setView('connected'); showMsg('', '') } : undefined}
         />
       ) : (
         <Connected
@@ -184,9 +191,12 @@ export default function Options() {
             const res = await send('REFRESH_CHATS')
             setBusyText('')
             if (!res.ok) { showMsg(res.error || '刷新失败', 'error'); return }
-            setState(res.state || {})
+            const s: BotState = res.state || {}
+            setState(s)
+            if (s.selectedChat?.id) setSelectedChatId(String(s.selectedChat.id))
             setChatError('')
             setStep(3)
+            setView('wizard')
             showMsg('', '')
           }}
           onClear={() =>
@@ -214,7 +224,7 @@ export default function Options() {
 
 function Wizard({
   step, setStep, token, setToken, busyText, msg, onVerify, onRefreshChats, onSaveChat,
-  chats, selectedChatId, setSelectedChatId, chatError,
+  chats, selectedChatId, setSelectedChatId, chatError, onCancel,
 }: {
   step: number
   setStep: (n: number) => void
@@ -229,6 +239,7 @@ function Wizard({
   selectedChatId: string
   setSelectedChatId: (s: string) => void
   chatError: string
+  onCancel?: () => void
 }) {
   return (
     <GlassCard className="lg-panel">
@@ -297,6 +308,7 @@ function Wizard({
             <p className="lg-muted">没有找到可发送的聊天。请先给你的 Bot 发一条消息，或把它拉进一个群，然后点「刷新列表」。</p>
           )}
           <div className="lg-actions">
+            {onCancel ? <GlassButton material="tinted" onClick={onCancel}>取消</GlassButton> : null}
             <GlassButton material="tinted" onClick={onRefreshChats} disabled={!!busyText}>刷新列表</GlassButton>
             <GlassButton onClick={onSaveChat} disabled={!!busyText || !chats.length || !selectedChatId}>
               {busyText || '保存并完成'}
